@@ -532,7 +532,7 @@
 <body>
 
 <header>
-  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v27nov-1140</span></div>
+  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v04dic-2330</span></div>
   <div class="user" id="userChip" onclick="abrirCambioUsuario()">Identificarse</div>
 </header>
 
@@ -11888,9 +11888,9 @@ function renderExtrasPendientes(){
 }
 // ---- Firmar y entregar varios pickings extra a la vez (solo los que puede firmar cada uno) ----
 let extrasSeleccion = [];
+// Cualquier persona del equipo puede firmar un picking extra pendiente (queda como "Entregado por")
 function puedeFirmarExtra(p){
-  const yo = normalizarNombre(usuarioActual || '');
-  return normalizarNombre(p.creadoPor) === yo || yo === 'maria';
+  return !!normalizarNombre(usuarioActual || '');
 }
 function alternarExtraSeleccion(id){
   const i = extrasSeleccion.indexOf(id);
@@ -12277,6 +12277,7 @@ function abrirDetalleExtra(id){
   if(!p){ toast('No encuentro ese picking, actualiza la pantalla'); return; }
   const yo = normalizarNombre(usuarioActual || '');
   const puede = normalizarNombre(p.creadoPor) === yo || yo === 'maria';
+  const puedeFirmar = puedeFirmarExtra(p);
   const ubicacionTxt = String(p.ubicacion || '').trim() || 'Soporte';
   mostrarSheet(`
     <h3>Picking extra · OF ${escapeHtml(p.of)}</h3>
@@ -12284,7 +12285,7 @@ function abrirDetalleExtra(id){
     <p style="font-size:14px; margin:0 0 12px;"><b>Ubicación:</b> ${escapeHtml(ubicacionTxt)}</p>
     ${puede ? `<button class="btn btn-outline" onclick="anadirComponentesExtraPendiente('${escapeAtributo(p.id)}')">Añadir más componentes</button>` : ''}
     ${puede ? `<button class="btn btn-outline" onclick="ubicarExtraPendiente('${escapeAtributo(p.id)}')">Cambiar ubicación</button>` : ''}
-    ${puede ? `<button class="btn btn-primary" onclick="extraEntregarPendiente('${escapeAtributo(p.id)}')">Firmar y entregar</button>` : ''}
+    ${puedeFirmar ? `<button class="btn btn-primary" onclick="extraEntregarPendiente('${escapeAtributo(p.id)}')">Firmar y entregar</button>` : ''}
     ${(puede || esAdminSheet(usuarioActual)) ? `<button class="btn btn-outline" style="color:#B33A3A; border-color:#B33A3A;" onclick="borrarExtraPendienteAdmin('${escapeAtributo(p.id)}')">Borrar picking pendiente</button>` : ''}
     <button class="btn btn-outline" onclick="cerrarSheet()">Cerrar</button>`);
 }
