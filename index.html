@@ -532,7 +532,7 @@
 <body>
 
 <header>
-  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v04dic-2330</span></div>
+  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v09dic-1650</span></div>
   <div class="user" id="userChip" onclick="abrirCambioUsuario()">Identificarse</div>
 </header>
 
@@ -18569,7 +18569,7 @@ function actualizarBotonCopiarOF(){
   if(!b) return;
   const ultima = leerUltimaOFParaCopiar();
   const mias = sesionPicking ? sesionPicking.componentes.filter(c => esMiaSesion(c)).length : 0;
-  b.style.display = (esPruebaPda() && ultima && sesionPicking && !mias) ? '' : 'none';
+  b.style.display = (ultima && sesionPicking && !mias) ? '' : 'none';
   if(ultima) b.textContent = 'Copiar de la OF ' + ultima.of;
 }
 function copiarDeOFAnterior(){
