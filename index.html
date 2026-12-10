@@ -527,12 +527,16 @@
   .acciones-tarjeta .btn{ min-height:38px; }
   .ticket-proj{ line-height:1.35; }
 .modo-extra .solo-planificado{display:none !important;}
+/* Aviso de cosas fuera de la caja: el borde cambia de color */
+.aviso-caja{ border:6px solid #D62828; border-radius:14px; padding:14px; background:#fff; animation: avisoCajaBorde 0.9s steps(2,end) infinite; }
+@keyframes avisoCajaBorde{ 0%{border-color:#D62828;} 50%{border-color:#F4A300;} 100%{border-color:#D62828;} }
+@media (prefers-reduced-motion: reduce){ .aviso-caja{ animation:none; } }
 </style>
 </head>
 <body>
 
 <header>
-  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v09dic-1650</span></div>
+  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v10dic-0955</span></div>
   <div class="user" id="userChip" onclick="abrirCambioUsuario()">Identificarse</div>
 </header>
 
@@ -12326,6 +12330,7 @@ async function guardarUbicacionExtra(id, v, bultos){
   renderExtrasPendientes();
   abrirDetalleExtra(id);
 }
+
 function extraEntregarPendiente(id){
   const pend = (extrasPendientesCache || []).find(x => x.id === id);
   extraPendienteId = id;
@@ -16443,6 +16448,21 @@ let pendienteRegistro = null;
 // lo usa el registro rápido sin ubicar (se entrega en mano).
 let alTerminarRegistroCallback = null;
 
+
+// Aviso solo si hay componentes marcados como fuera de la caja: un toque y se sigue
+function avisoFueraCaja(nombres, seguir, textoBoton){
+  const lista = nombres.map(n => '• <b>' + escapeHtml(String(n || '').trim() || '(sin nombre)') + '</b>').join('<br>');
+  mostrarSheet(`
+    <div class="aviso-caja">
+      <h3 style="margin:0 0 8px; color:#B00020;">⚠ HAY COSAS FUERA DE LA CAJA</h3>
+      <p style="font-size:15px; margin:0 0 10px;">Antes de guardar, comprueba que se llevan:</p>
+      <p style="font-size:16px; margin:0 0 6px;">${lista}</p>
+    </div>
+    <button class="btn btn-primary" style="margin-top:12px;" onclick="cerrarSheet(); (${seguir.toString()})()">${escapeHtml(textoBoton || 'Entendido, seguir')}</button>
+    <button class="btn btn-outline" onclick="cerrarSheet()">Volver</button>
+  `, true);
+}
+
 async function guardarPicking(){
   if(!usuarioActual){ abrirCambioUsuario(); toast('Primero identifícate'); return; }
   const of = document.getElementById('f_of').value.trim();
@@ -19934,6 +19954,12 @@ function idsLoteVigentes(){
   return Array.from(loteSeleccion).filter(id=>{ const p = DB.find(x=>x.id===id); return p && p.estado!=='completado'; });
 }
 function abrirEntregaLote(){
+  const conFuera = idsLoteVigentes().map(id=>DB.find(x=>x.id===id)).filter(q=> q && fueraActivas(q).length);
+  if(conFuera.length){
+    const nombres = conFuera.map(q => 'OF ' + q.of + ': ' + fueraActivas(q).map(k => k + ((q.ubicaciones||{})[k] ? ' (' + q.ubicaciones[k] + ')' : '')).join(', '));
+    avisoFueraCaja(nombres, () => entregarLote(false), 'Entendido, seguir a firmar');
+    return;
+  }
   entregarLote(false);
 }
 function entregarLote(manteniendoEstado){
@@ -20144,6 +20170,16 @@ function guardarSinHoja(tipo){
   entregar(tipo, true);
 }
 function entregar(tipo, manteniendoEstado){
+  const pFuera = DB.find(x=>x.id===ofEnDetalle);
+  const fueraEntrega = (tipo==='completa' && !manteniendoEstado && pFuera) ? fueraActivas(pFuera) : [];
+  if(fueraEntrega.length){
+    const nombres = fueraEntrega.map(k => k + ((pFuera.ubicaciones||{})[k] ? ' (' + pFuera.ubicaciones[k] + ')' : ''));
+    avisoFueraCaja(nombres, () => entregarSinAviso('completa', false), 'Entendido, seguir a firmar');
+    return;
+  }
+  return entregarSinAviso(tipo, manteniendoEstado);
+}
+function entregarSinAviso(tipo, manteniendoEstado){
   if(tipo==='lote'){ entregarLote(true); return; } // "Cancelar" / volver desde el cambio de quién entrega en una entrega en lote
   const p = DB.find(x=>x.id===ofEnDetalle);
 
