@@ -535,7 +535,7 @@
 <body>
 
 <header>
-  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v10dic-1620</span></div>
+  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v11dic-1230</span></div>
   <div class="user" id="userChip" onclick="abrirCambioUsuario()">Identificarse</div>
 </header>
 
@@ -738,6 +738,10 @@
   <section class="screen" id="screen-admin-sinubicar">
     <div class="screen-title"><button class="back" onclick="ir('admin')">←</button><h2>OF sin ubicar</h2></div>
     <div id="adminSinUbicarContenido"></div>
+  </section>
+  <section class="screen" id="screen-admin-papelera">
+    <div class="screen-title"><button class="back" onclick="ir('admin')">←</button><h2>Papelera</h2></div>
+    <div id="adminPapeleraContenido"></div>
   </section>
 
   <!-- ============ COMPROBAR OF (QR) ============ -->
@@ -12133,7 +12137,7 @@ function descargarExcelFirmado(id, btn){
 }
 // Administrador: borra un pendiente (sirve para quitar duplicados que no se entregaron)
 function borrarExtraPendienteAdmin(id){
-  if(!confirm('¿Borrar este picking extra pendiente? Se borran su hoja y su Excel. No se puede deshacer.')) return;
+  if(!confirm('¿Borrar este picking extra pendiente? Pasa a la papelera de Administrador y se puede recuperar durante 30 días.')) return;
   llamarBackend('adminBorrarExtra', { id: id, quien: usuarioActual || '' }, 'adexp_' + Date.now(), 120000).then(r => {
     if(!r || r.ok === false){ toast((r && r.error) || 'No se pudo borrar'); return; }
     cerrarSheet();
@@ -12158,7 +12162,7 @@ function guardarPickingExtraAdmin(btn){
 }
 // Borrar un picking extra: lo puede hacer quien lo registró, María o un administrador
 function borrarExtraUsuario(id, volverAFirmados){
-  if(!confirm('¿Borrar este picking extra? Se borran su hoja y su firma, y deja de salir en los informes. No se puede deshacer.')) return;
+  if(!confirm('¿Borrar este picking extra? Pasa a la papelera de Administrador (30 días) y deja de salir en los informes.')) return;
   llamarBackend('adminBorrarExtra', { id: id, quien: usuarioActual || '' }, 'adex_' + Date.now(), 120000).then(r => {
     if(!r || r.ok === false){ toast((r && r.error) || 'No se pudo borrar'); return; }
     cerrarSheet();
@@ -12169,7 +12173,7 @@ function borrarExtraUsuario(id, volverAFirmados){
 }
 function borrarPickingExtraAdmin(){
   if(!extraAdminActual) return;
-  if(!confirm('¿Borrar este picking extra? Se borran su hoja y su firma, y deja de salir en los informes.')) return;
+  if(!confirm('¿Borrar este picking extra? Pasa a la papelera de Administrador (30 días) y deja de salir en los informes.')) return;
   llamarBackend('adminBorrarExtra', { id: extraAdminActual.id, quien: usuarioActual || '' }, 'adex_' + Date.now(), 120000).then(r => {
     if(!r || r.ok === false){ toast((r && r.error) || 'No se pudo borrar'); return; }
     extraAdminActual = null;
@@ -13458,6 +13462,7 @@ function ir(pantalla, esVolver){
   if(pantalla==='admin-usuarios') entrarAAdminUsuarios();
   if(pantalla==='admin-mapa') entrarAAdminMapa();
   if(pantalla==='admin-sinubicar') entrarAAdminSinUbicar();
+  if(pantalla==='admin-papelera') entrarAPapelera();
   if(pantalla==='admin-ubicaciones') entrarAAdminUbicaciones();
   if(pantalla==='escanear') iniciarEscaner();
   if(pantalla==='realizar-bip') iniciarBipCamara();
@@ -13650,6 +13655,7 @@ function entrarAAdmin(){
     adminBoton('', 'Consultas (quién mira qué)', "abrirRegistroAdmin('Consultas')") +
     adminBoton('', 'Historial de cambios', "abrirRegistroAdmin('Historial')") +
     adminBoton('', 'Eliminados', "abrirRegistroAdmin('Eliminados')") +
+    adminBoton('', 'Papelera (borrados, 30 días)', "abrirPapelera()") +
     adminBoton('', 'Acciones de administradores', "abrirRegistroAdmin('Registro admin')") +
     sec('Informes') +
     adminBoton('', 'Pickings extra (informe)', "abrirInformeExtras()") +
@@ -13664,6 +13670,43 @@ function entrarAAdmin(){
   try{ actualizarBadgeAntiguas(); }catch(e){}
   try{ actualizarBadgeDuplicadas(); }catch(e){}
   try{ actualizarBadgesAdministrador(); }catch(e){}
+}
+
+/* ---------- papelera (solo administradores, 30 días) ---------- */
+let papeleraActual = [];
+let papeleraDias = 30;
+function abrirPapelera(){ ir('admin-papelera'); }
+function entrarAPapelera(){ cargarPapelera(); }
+function cargarPapelera(){
+  const c = document.getElementById('adminPapeleraContenido');
+  if(!papeleraActual.length) c.innerHTML = '<div class="hint">Cargando…</div>';
+  adminLlamar('adminPapelera', {}, 60000).then(r=>{
+    papeleraActual = r.items || [];
+    papeleraDias = r.dias || 30;
+    pintarPapelera();
+  }).catch(err=>{ c.innerHTML = `<div class="empty">${escapeHtml(err.message)}</div>`; });
+}
+function pintarPapelera(){
+  const c = document.getElementById('adminPapeleraContenido');
+  const intro = `<div class="hint" style="margin:0 0 10px;">Lo borrado se guarda aquí ${papeleraDias} días y se puede recuperar. Pasado ese plazo se borra para siempre. Si la OF ya vuelve a estar registrada, no se puede recuperar.</div>`;
+  if(!papeleraActual.length){ c.innerHTML = intro + '<div class="empty">La papelera está vacía.</div>'; return; }
+  c.innerHTML = intro + papeleraActual.map((it,i)=>`
+    <div class="reg-fila">
+      <div><b>${escapeHtml(it.tipo)}</b> · OF <b class="mono">${escapeHtml(it.of)}</b> · ${escapeHtml(it.proyecto)}</div>
+      <div>Borrado por <b>${escapeHtml(it.eliminadoPor)}</b> · ${escapeHtml(it.fecha)} · quedan ${it.diasRestantes} días</div>
+      ${it.motivo ? `<div class="hint" style="margin:2px 0 0;">Motivo: ${escapeHtml(it.motivo)}</div>` : ''}
+      <div class="hint" style="margin:2px 0 0;">Vuelve a: ${escapeHtml(it.destino)}</div>
+      <button class="btn btn-outline" style="margin:8px 0 0;" onclick="restaurarDePapelera(${i})">Recuperar</button>
+    </div>`).join('');
+}
+function restaurarDePapelera(i){
+  const it = papeleraActual[i];
+  if(!it) return;
+  if(!confirm(`¿Recuperar la OF ${it.of}? Vuelve a ${it.destino}.`)) return;
+  adminLlamar('restaurarPapelera', { id: it.id, clave: it.clave }, 60000).then(()=>{
+    toast('OF recuperada');
+    cargarPapelera();
+  }).catch(err=>{ alert(err.message); });
 }
 
 /* ---------- registros (hojas del Excel en formato app) ---------- */
@@ -15757,7 +15800,7 @@ const CONSULTAS_MS_REPETIDA = 10*60*1000;
 const consultasUltimas = {};
 let consultasEnviando = false, consultasTimer = null;
 function nombreOrigenConsulta(o){
-  const m = { escanear:'Escáner de etiqueta', buscar:'Búsqueda', pendientes:'Lista de pendientes', entregados:'Lista de entregados', ubicaciones:'Por ubicación', duplicadas:'Duplicadas', inventario:'Inventario', antiguas:'OF antiguas', 'admin-registro':'Administrador', 'admin-mapa':'Administrador', 'admin-sinubicar':'Administrador', 'admin-ubicaciones':'Administrador' };
+  const m = { escanear:'Escáner de etiqueta', buscar:'Búsqueda', pendientes:'Lista de pendientes', entregados:'Lista de entregados', ubicaciones:'Por ubicación', duplicadas:'Duplicadas', inventario:'Inventario', antiguas:'OF antiguas', 'admin-registro':'Administrador', 'admin-mapa':'Administrador', 'admin-sinubicar':'Administrador', 'admin-papelera':'Administrador', 'admin-ubicaciones':'Administrador' };
   return m[o] || o || '';
 }
 function registrarConsultaOF(p, desde){
@@ -17811,8 +17854,79 @@ function tarjetaRealizadoEspera(x){
       ${(varias ? personas : [hecho]).map(bloque).join('')}
       <button class="btn btn-primary" style="margin-top:10px;" onclick="event.stopPropagation(); cargarRealizadoEnFormulario('${idAt}')">Ubicar picking</button>
       <button class="btn btn-outline" style="margin-top:6px; padding:8px; font-size:13px;" onclick="event.stopPropagation(); elegirModoEscaneo('empezarBipadoParaRealizado', '${escapeAtributo(x.id)}')">Editar hoja (añadir o quitar)</button>
+      <div style="display:flex; gap:6px; margin-top:6px;">
+        <button class="btn btn-outline" style="flex:1; margin:0; padding:8px; font-size:13px;" onclick="event.stopPropagation(); abrirEditarRealizado('${idAt}')">Cambiar OF o proyecto</button>
+        <button class="btn btn-outline" style="flex:1; margin:0; padding:8px; font-size:13px; color:#B33A3A; border-color:#B33A3A;" onclick="event.stopPropagation(); abrirBorrarRealizado('${idAt}')">Borrar hoja</button>
+      </div>
     </div>`;
 }
+// ---- cambiar OF/proyecto o borrar una hoja en espera (siempre disponible en su tarjeta) ----
+function abrirEditarRealizado(id){
+  const x = (realizadosEsperaCache || []).find(r=>r.id===id);
+  if(!x){ toast('No encuentro esa hoja, actualiza la pantalla'); return; }
+  mostrarSheet(`
+    <h3>Cambiar OF o proyecto</h3>
+    <p style="font-size:13px; color:var(--ink-soft); margin:0 0 10px;">Se vuelve a generar la hoja de picking con los datos nuevos. La hoja anterior va a la papelera.</p>
+    <label>OF (8 números)</label>
+    <input type="text" id="edRzOf" class="mono" inputmode="numeric" value="${escapeAtributo(x.of)}">
+    <label>Proyecto</label>
+    <input type="text" id="edRzProy" value="${escapeAtributo(x.proyecto||'')}">
+    <label>Subproyecto</label>
+    <input type="text" id="edRzSub" value="${escapeAtributo(x.subproyecto||'')}">
+    <button class="btn btn-primary" id="btnEdRz" onclick="guardarEdicionRealizado('${escapeAtributo(id)}')">Guardar cambios</button>
+    <button class="btn btn-outline" onclick="cerrarSheet()">Volver</button>
+  `);
+}
+async function guardarEdicionRealizado(id){
+  const of = document.getElementById('edRzOf').value.trim();
+  const proyecto = document.getElementById('edRzProy').value.trim();
+  const subproyecto = document.getElementById('edRzSub').value.trim();
+  if(!/^\d{8}$/.test(of)){ toast('La OF debe tener 8 números'); return; }
+  if(!proyecto){ toast('Falta el proyecto'); return; }
+  const btn = document.getElementById('btnEdRz');
+  if(btn) btn.disabled = true;
+  try{
+    const r = await llamarBackend('editarRealizado', { id, of, proyecto, subproyecto, quien: usuarioActual || '' }, 'edrz_' + Date.now(), 120000);
+    if(!r || r.ok === false){ toast((r && r.error) || 'No se pudo guardar'); if(btn) btn.disabled = false; return; }
+    cerrarSheet();
+    toast('Hoja actualizada');
+    await cargarRealizadosEspera();
+    refrescarRegistroRealizados();
+  } catch(err){
+    toast('Sin conexión: no se ha guardado nada. Inténtalo de nuevo.');
+    if(btn) btn.disabled = false;
+  }
+}
+function abrirBorrarRealizado(id){
+  const x = (realizadosEsperaCache || []).find(r=>r.id===id);
+  if(!x){ toast('No encuentro esa hoja, actualiza la pantalla'); return; }
+  mostrarSheet(`
+    <h3>¿Borrar esta hoja?</h3>
+    <p style="font-size:14px; color:var(--ink-soft); margin:0 0 10px;">La OF <b>${escapeHtml(x.of)}</b> deja de estar pendiente de ubicar. Queda en la papelera de Administrador durante 30 días.</p>
+    <label>¿Por qué se borra?</label>
+    <textarea id="motivoBorrarRz" placeholder="Ej. Se hizo con otra OF"></textarea>
+    <button class="btn btn-primary" id="btnBorrarRz" style="background:#B33A3A;" onclick="confirmarBorrarRealizado('${escapeAtributo(id)}')">Sí, borrar</button>
+    <button class="btn btn-outline" onclick="cerrarSheet()">Cancelar</button>
+  `);
+}
+async function confirmarBorrarRealizado(id){
+  const motivo = document.getElementById('motivoBorrarRz').value.trim();
+  if(!motivo){ toast('Escribe el motivo'); return; }
+  const btn = document.getElementById('btnBorrarRz');
+  if(btn) btn.disabled = true;
+  try{
+    const r = await llamarBackend('borrarRealizado', { id, motivo, quien: usuarioActual || '' }, 'bzrz_' + Date.now(), 120000);
+    if(!r || r.ok === false){ toast((r && r.error) || 'No se pudo borrar'); if(btn) btn.disabled = false; return; }
+    cerrarSheet();
+    toast('Hoja borrada');
+    await cargarRealizadosEspera();
+    refrescarRegistroRealizados();
+  } catch(err){
+    toast('Sin conexión: no se ha borrado nada. Inténtalo de nuevo.');
+    if(btn) btn.disabled = false;
+  }
+}
+
 // ---- añadir líneas a un picking YA hecho y en espera (todavía sin OF registrada) ----
 function empezarBipadoParaRealizado(id, conPda){
   const x = (realizadosEsperaCache || []).find(r=>r.id===id);
@@ -20546,7 +20660,7 @@ function abrirBorrarPicking(id){
   mostrarSheet(`
     <h3>¿Eliminar este picking?</h3>
     <p style="font-size:14px; color:var(--ink-soft); margin:0 0 10px;">
-      Se elimina para todos los usuarios. Queda una copia con el motivo en la hoja "Eliminados".
+      Se elimina para todos los usuarios. Queda en la papelera de Administrador durante 30 días, con el motivo, por si hay que recuperarlo.
     </p>
     <label>¿Por qué se elimina?</label>
     <textarea id="motivoBorrado" placeholder="Ej. Se registró por error, era otra OF"></textarea>
