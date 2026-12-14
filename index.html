@@ -535,7 +535,7 @@
 <body>
 
 <header>
-  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v11dic-1357</span></div>
+  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v11dic-1400</span></div>
   <div class="user" id="userChip" onclick="abrirCambioUsuario()">Identificarse</div>
 </header>
 
@@ -15307,6 +15307,8 @@ function tarjetaEntregadoHtml(r){
 }
 // Pickings extra entregados (firmados): se ven junto a los planificados, con etiqueta "Extra"
 let extrasEntregadosCache = [];
+// Extras que se están mostrando ahora mismo en la lista (sea la lista entera o una búsqueda)
+let extrasVisibles = [];
 function cargarExtrasEntregados(){
   return llamarBackend('listarPickingsExtra', { quien: usuarioActual || '' }, 'extEnt_' + Date.now(), 30000).then(r => {
     extrasEntregadosCache = ((r && r.pickings) || []).filter(p => p.estado === 'entregado');
@@ -15321,7 +15323,7 @@ function extraComoEntregado(p){
 function tarjetaExtraEntregadoHtml(r){
   const p = r.obj;
   return `
-    <div class="ticket" onclick="verExtraEntregadoPos(${extrasEntregadosCache.indexOf(p)})">
+    <div class="ticket" onclick="verExtraEntregadoPos(${extrasVisibles.push(p) - 1})">
       <div class="ticket-top">
         <span class="ticket-of">OF ${escapeHtml(p.of)}</span>
         <span class="ticket-date">${fechaCorta(r['Fecha de entrega'])}</span>
@@ -15334,7 +15336,7 @@ function tarjetaExtraEntregadoHtml(r){
 // Abre un extra entregado con los mismos botones que en la lista de firmados (PDF, Excel, editar si toca)
 // Se abre por posición en la lista que ya tiene la pantalla (no depende del ID)
 function verExtraEntregadoPos(i){
-  const p = extrasEntregadosCache[i];
+  const p = extrasVisibles[i];
   if(!p){ toast('No encuentro ese picking, actualiza la lista'); return; }
   mostrarSheet(`<h3>Picking extra entregado</h3>${tarjetaFirmado(p)}
     <button class="btn btn-outline" onclick="cerrarSheet()">Cerrar</button>`);
@@ -15342,6 +15344,7 @@ function verExtraEntregadoPos(i){
 function renderEntregados(){
   const cont = document.getElementById('entregadosList');
   if(!cont) return;
+  extrasVisibles = [];
   const todos = entregadosCache.concat(extrasEntregadosCache.map(extraComoEntregado));
   if(!todos.length){
     cont.innerHTML = `<div class="empty">No hay pickings entregados todavía</div>`;
@@ -17228,7 +17231,7 @@ async function buscarOF(){
     // El servidor devuelve solo los extra entregados que coinciden (no la lista entera)
     const extrasPedidos = llamarBackend('buscarExtrasEntregados', { quien: usuarioActual || '', texto: val }, 'busExt_' + Date.now(), 30000)
       .then(r => (r && r.pickings) || []).catch(() => []);
-    const pintarExtras = extras => extras.map(p => tarjetaExtraEntregadoHtml(extraComoEntregado(p))).join('');
+    const pintarExtras = extras => { extrasVisibles = []; return extras.map(p => tarjetaExtraEntregadoHtml(extraComoEntregado(p))).join(''); };
     try{
       const res = await fetchConLimite(GAS_URL + '?buscarEntregado=' + encodeURIComponent(val), {}, 25000);
       const datos = await res.json();
