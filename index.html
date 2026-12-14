@@ -535,7 +535,7 @@
 <body>
 
 <header>
-  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v11dic-1230</span></div>
+  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v11dic-1357</span></div>
   <div class="user" id="userChip" onclick="abrirCambioUsuario()">Identificarse</div>
 </header>
 
@@ -15321,7 +15321,7 @@ function extraComoEntregado(p){
 function tarjetaExtraEntregadoHtml(r){
   const p = r.obj;
   return `
-    <div class="ticket" onclick="verExtraEntregado('${escapeAtributo(p.id)}')">
+    <div class="ticket" onclick="verExtraEntregadoPos(${extrasEntregadosCache.indexOf(p)})">
       <div class="ticket-top">
         <span class="ticket-of">OF ${escapeHtml(p.of)}</span>
         <span class="ticket-date">${fechaCorta(r['Fecha de entrega'])}</span>
@@ -15332,9 +15332,10 @@ function tarjetaExtraEntregadoHtml(r){
     </div>`;
 }
 // Abre un extra entregado con los mismos botones que en la lista de firmados (PDF, Excel, editar si toca)
-function verExtraEntregado(id){
-  const p = extrasEntregadosCache.find(x => String(x.id) === String(id));
-  if(!p){ toast('No encuentro ese picking'); return; }
+// Se abre por posición en la lista que ya tiene la pantalla (no depende del ID)
+function verExtraEntregadoPos(i){
+  const p = extrasEntregadosCache[i];
+  if(!p){ toast('No encuentro ese picking, actualiza la lista'); return; }
   mostrarSheet(`<h3>Picking extra entregado</h3>${tarjetaFirmado(p)}
     <button class="btn btn-outline" onclick="cerrarSheet()">Cerrar</button>`);
 }
