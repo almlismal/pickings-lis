@@ -536,7 +536,7 @@
 
 <header>
   <div id="bannerIceye" style="display:none; background:#B3261E; color:#fff; font-weight:700; text-align:center; padding:6px 10px; font-size:14px;"></div>
-  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v17dic-1008</span></div>
+  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v17dic-1009</span></div>
   <div class="user" id="userChip" onclick="abrirCambioUsuario()">Identificarse</div>
 </header>
 
@@ -13942,10 +13942,32 @@ function pintarGaleriaFotos(fotos, cont){
   if(!fotos.length){ cont.innerHTML = '<div class="hint">Todavía no hay fotos de esta OF.</div>'; return; }
   cont.innerHTML = `<div style="display:grid; grid-template-columns:repeat(3,1fr); gap:6px;">${fotos.map((f,i)=>`
       <button type="button" onclick="abrirGaleriaFotos(${i})" style="position:relative; padding:0; margin:0; border:1px solid #D5DCE4; border-radius:8px; background:#EEF2F5; aspect-ratio:1; overflow:hidden; cursor:pointer;">
-        <img src="${escapeAtributo(urlVistaFoto(f.url, 300))}" alt="Foto ${i+1}" loading="lazy" onerror="this.style.display='none'" style="width:100%; height:100%; object-fit:cover; display:block;">
+        <img data-foto-id="${escapeAtributo(f.id)}" alt="Foto ${i+1}" style="width:100%; height:100%; object-fit:cover; display:block;">
         <span style="position:absolute; left:4px; bottom:4px; background:rgba(0,0,0,0.6); color:#fff; font-size:12px; padding:1px 6px; border-radius:6px;">${i+1}</span>
       </button>`).join('')}</div>
     <div class="hint" style="margin-top:6px;">${fotos.length} foto${fotos.length===1?'':'s'} · toca una para verla grande</div>`;
+  cargarMiniaturasFotos();
+}
+// Las fotos se piden a Apps Script (no a Drive) y se guardan en memoria mientras la app esté abierta
+const fotoImgCache = {};
+function imagenFotoSrc(id){
+  if(fotoImgCache[id]) return Promise.resolve(fotoImgCache[id]);
+  return llamarBackend('imagenFotoPicking', { id, quien: usuarioActual || '' }, 'img_' + id + '_' + Date.now(), 60000).then(r=>{
+    if(!r || r.ok === false) throw new Error((r && r.error) || 'sin imagen');
+    const src = 'data:' + (r.mime || 'image/jpeg') + ';base64,' + r.base64;
+    fotoImgCache[id] = src;
+    return src;
+  });
+}
+function cargarMiniaturasFotos(){
+  const imgs = Array.from(document.querySelectorAll('img[data-foto-id]'));
+  let i = 0;
+  const siguiente = ()=>{
+    if(i >= imgs.length) return;
+    const img = imgs[i++];
+    imagenFotoSrc(img.dataset.fotoId).then(src=>{ img.src = src; }).catch(()=>{ img.alt = 'Sin vista previa'; }).finally(siguiente);
+  };
+  for(let k = 0; k < 3; k++) siguiente();
 }
 function abrirGaleriaFotos(i){
   galeriaIdx = i;
@@ -13997,7 +14019,11 @@ function pintarGaleriaActual(){
   const aviso = document.getElementById('galeriaAviso');
   aviso.style.display = 'none';
   img.style.display = '';
-  img.src = urlVistaFoto(f.url, 1600);
+  img.removeAttribute('src');
+  const pedida = f;
+  imagenFotoSrc(f.id).then(src=>{ if(galeriaFotos[galeriaIdx] === pedida) img.src = src; }).catch(()=>{
+    if(galeriaFotos[galeriaIdx] === pedida){ img.style.display = 'none'; document.getElementById('galeriaAviso').style.display = ''; }
+  });
   document.getElementById('galeriaAnt').style.visibility = galeriaIdx > 0 ? 'visible' : 'hidden';
   document.getElementById('galeriaSig').style.visibility = galeriaIdx < n - 1 ? 'visible' : 'hidden';
   document.getElementById('galeriaAbrir').href = f.url || '#';
