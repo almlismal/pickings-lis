@@ -536,7 +536,7 @@
 
 <header>
   <div id="bannerIceye" style="display:none; background:#B3261E; color:#fff; font-weight:700; text-align:center; padding:6px 10px; font-size:14px;"></div>
-  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v17dic-0930</span></div>
+  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v17dic-1005</span></div>
   <div class="user" id="userChip" onclick="abrirCambioUsuario()">Identificarse</div>
 </header>
 
@@ -13707,6 +13707,46 @@ function actualizarBannerIceye(){
 }
 
 /* ---------- fotos de picking (por OF) ---------- */
+// Tras guardar la hoja al terminar: la foto es obligatoria antes de ubicar
+let cabFotoPendiente = null;
+function pedirFotoTrasTerminar(cab){
+  cabFotoPendiente = cab;
+  llamarBackend('contarFotosOFs', { ofs: [String(cab.of)], quien: usuarioActual || '' }, 'cfo_tr_' + Date.now(), 30000).then(r=>{
+    if(!r || r.ok === false) throw new Error((r && r.error) || 'sin respuesta');
+    const n = (r.conteos || {})[String(cab.of)] || 0;
+    if(n > 0){ ir('realizar-inicio'); return; }
+    mostrarSheet(`<h3>Falta la foto</h3>
+      <p style="font-size:15px; color:var(--ink); margin:0 0 12px;">La hoja ya está guardada. <b>Es obligatorio sacar la foto</b> de la OF ${escapeHtml(String(cab.of))} antes de ubicar.</p>
+      <button class="btn btn-primary" onclick="cerrarSheet(); abrirCamaraFotos(cabFotoPendiente.of, cabFotoPendiente.proyecto, cabFotoPendiente.subproyecto, '', ()=>pedirFotoTrasTerminar(cabFotoPendiente))">Sacar foto</button>`, true);
+  }).catch(()=>{
+    mostrarSheet(`<h3>Sin conexión</h3>
+      <p style="font-size:14px; color:var(--ink-soft); margin:0 0 12px;">No se puede comprobar la foto. La hoja ya está guardada.</p>
+      <button class="btn btn-primary" onclick="cerrarSheet(); pedirFotoTrasTerminar(cabFotoPendiente)">Reintentar</button>`, true);
+  });
+}
+// Obligatoria para terminar un picking y para entregarlo. Devuelve true si todas las OF tienen foto.
+function comprobarFotosObligatorias(lista, accion){
+  const ofs = lista.map(p=>String(p.of));
+  return llamarBackend('contarFotosOFs', { ofs, quien: usuarioActual || '' }, 'cfo_ob_' + Date.now(), 30000).then(r=>{
+    if(!r || r.ok === false){
+      mostrarSheet(`<h3>No se puede comprobar la foto</h3><p style="font-size:14px; color:var(--ink-soft); margin:0 0 12px;">${escapeHtml((r && r.error) || 'Revisa la conexión y prueba de nuevo.')}</p><button class="btn btn-outline" onclick="cerrarSheet()">Entendido</button>`);
+      return false;
+    }
+    const conteos = r.conteos || {};
+    lista.forEach(p=>{ if(conteos[String(p.of)] > 0) conteoFotosOF[String(p.of)] = conteos[String(p.of)]; });
+    const sin = lista.filter(p => !(conteos[String(p.of)] > 0));
+    if(!sin.length) return true;
+    const p0 = sin[0];
+    mostrarSheet(`<h3>Falta la foto</h3>
+      <p style="font-size:15px; color:var(--ink); margin:0 0 12px;"><b>Es obligatorio sacar la foto</b> de la OF ${escapeHtml(sin.map(p=>p.of).join(', '))} ${accion === 'terminar' ? 'antes de terminar el picking' : 'antes de entregar'}.</p>
+      <button class="btn btn-primary" onclick="cerrarSheet(); abrirCamaraFotos('${escapeAtributo(String(p0.of))}','${escapeAtributo(p0.proyecto||'')}','${escapeAtributo(p0.subproyecto||'')}','')">Sacar foto</button>
+      <button class="btn btn-outline" onclick="cerrarSheet()">Volver</button>`, true);
+    return false;
+  }).catch(()=>{
+    mostrarSheet(`<h3>Sin conexión</h3><p style="font-size:14px; color:var(--ink-soft); margin:0 0 12px;">No se puede comprobar la foto. Revisa la conexión y prueba de nuevo.</p><button class="btn btn-outline" onclick="cerrarSheet()">Entendido</button>`);
+    return false;
+  });
+}
 // Cuántas fotos tiene cada OF pendiente (0 = falta). Se pide al abrir Pendientes.
 let conteoFotosOF = {};
 function cargarConteoFotos(){
@@ -13723,8 +13763,8 @@ function bloqueFotosEntregaHtml(p, tipo){
 }
 // Cámara dentro de la app: la foto va a la nube y no pasa por la galería del móvil
 let camFotos = null;   // { of, proyecto, subproyecto, quien, n, volverTipo, stream }
-function abrirCamaraFotos(of, proyecto, subproyecto, volverTipo){
-  camFotos = { of: String(of || ''), proyecto: String(proyecto || ''), subproyecto: String(subproyecto || ''), quien: usuarioActual || '', n: 0, volverTipo: volverTipo || '', stream: null };
+function abrirCamaraFotos(of, proyecto, subproyecto, volverTipo, alCerrar){
+  camFotos = { of: String(of || ''), proyecto: String(proyecto || ''), subproyecto: String(subproyecto || ''), quien: usuarioActual || '', n: 0, volverTipo: volverTipo || '', alCerrar: alCerrar || null, stream: null };
   mostrarSheet(`
     <h3>Fotos de la OF ${escapeHtml(camFotos.of)}</h3>
     <div class="hint" style="margin:0 0 8px;">Se guardan en la nube, no en el móvil.</div>
@@ -13776,6 +13816,7 @@ function cerrarCamaraFotos(){
   if(c && c.stream) c.stream.getTracks().forEach(t=>t.stop());
   cerrarSheet();
   if(c && c.volverTipo) entregarSinAviso(c.volverTipo, true);   // vuelve a la firma en el mismo punto
+  if(c && c.alCerrar) c.alCerrar();                              // p. ej. volver a comprobar la foto antes de ubicar
   renderPendientes();
 }
 function comprimirFoto(file){
@@ -18296,7 +18337,7 @@ async function guardarEnEsperaPickingRealizado(btnPulsado){
     borrarBorradorBip();
     cerrarCopiasEnCursoDeOF(datos.of);
     toast('Picking terminado: la hoja queda en espera hasta registrar la OF');
-    ir('realizar-inicio');
+    pedirFotoTrasTerminar({ of: datos.of, proyecto: datos.proyecto, subproyecto: datos.subproyecto });
   }catch(err){
     toast('No se pudo guardar la hoja: ' + (err && err.message ? err.message : 'error') + '. Reintenta; no se ha perdido nada.');
   } finally {
@@ -20765,6 +20806,7 @@ async function confirmarEntrega(tipo){
     if(!a){ toast('Falta a quién se entrega'); return; }
     if(!firmaConfirmada){ toast('Confirma que va a firmar la hoja de picking'); return; }
     if(hojaSubiendo(p.id)){ toast('La hoja firmada todavía se está subiendo: espera a que termine'); return; }
+    if(!(await comprobarFotosObligatorias([p], 'entregar'))) return;
     const requiereHoja = !!(usuarioActual && String(p.id).indexOf('tmp_')!==0);
     if(requiereHoja && !entregaFirmadaSubida && !entregaSinHoja){ toast('Escanea la hoja firmada o pulsa “Excepción: no hay hoja firmada”'); return; }
 
