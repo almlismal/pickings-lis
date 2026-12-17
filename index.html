@@ -536,7 +536,7 @@
 
 <header>
   <div id="bannerIceye" style="display:none; background:#B3261E; color:#fff; font-weight:700; text-align:center; padding:6px 10px; font-size:14px;"></div>
-  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v17dic-1010</span></div>
+  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v17dic-1011</span></div>
   <div class="user" id="userChip" onclick="abrirCambioUsuario()">Identificarse</div>
 </header>
 
@@ -12263,6 +12263,13 @@ function cerrarCopiasEnCursoDeOF(of){
   });
   guardarPausadosLocal(); renderPausados(); actualizarBadgePausados(); programarSincPausados(500);
 }
+// Datos del picking extra pendiente de confirmar duplicado (el botón de la ventana no ve el parámetro de extraEnviar)
+let extraDuplicadoPendiente = null;
+function extraConfirmarDuplicado(){
+  const x = extraDuplicadoPendiente;
+  if(!x) return;
+  extraEnviar(Object.assign({}, x.datos, { confirmarDuplicado: true }), x.firma);
+}
 function extraEnviar(datos, firma){
   if(!datos || extraEnviando) return;
   extraEnviando = true;
@@ -12270,10 +12277,11 @@ function extraEnviar(datos, firma){
   llamarBackend('guardarPickingExtra', payload, 'ext_' + payload.id + '_' + Date.now(), 120000).then(r => {
     extraEnviando = false;
     if(r && r.requiereConfirmar && !datos.confirmarDuplicado){
+      extraDuplicadoPendiente = { datos: datos, firma: firma };
       mostrarSheet(`
         <h3>¿Otro picking igual?</h3>
         <p style="font-size:14px; color:var(--ink-soft); margin:0 0 12px;">${escapeHtml(r.error || '')}</p>
-        <button class="btn btn-primary" onclick="cerrarSheet(); extraEnviar(Object.assign({}, datos, { confirmarDuplicado: true }), firma)">Sí, es otro</button>
+        <button class="btn btn-primary" onclick="cerrarSheet(); extraConfirmarDuplicado()">Sí, es otro</button>
         <button class="btn btn-outline" onclick="cerrarSheet()">No, cancelar</button>`);
       return;
     }
