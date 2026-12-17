@@ -536,7 +536,7 @@
 
 <header>
   <div id="bannerIceye" style="display:none; background:#B3261E; color:#fff; font-weight:700; text-align:center; padding:6px 10px; font-size:14px;"></div>
-  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v17dic-1009</span></div>
+  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v17dic-1010</span></div>
   <div class="user" id="userChip" onclick="abrirCambioUsuario()">Identificarse</div>
 </header>
 
@@ -579,8 +579,9 @@
     <div class="detail-block" id="fotosUbicarBloque">
       <label>Fotos del picking</label>
       <div class="hint">Caja, etiquetas o lo que haga falta. Quedan guardadas con la OF.</div>
-      <button class="btn btn-outline" style="margin:8px 0;" onclick="document.getElementById('fotosUbicarInput').click()">Añadir fotos</button>
+      <button class="btn btn-primary" style="margin:8px 0;" onclick="document.getElementById('fotosUbicarCamara').click()">Hacer foto</button> <button class="btn btn-outline" style="margin:8px 0;" onclick="document.getElementById('fotosUbicarInput').click()">Añadir fotos</button>
       <input type="file" id="fotosUbicarInput" accept="image/*" multiple style="display:none" onchange="subirFotosPicking(this, 'U')">
+      <input type="file" id="fotosUbicarCamara" accept="image/*" capture="environment" style="display:none" onchange="subirFotosPicking(this, 'U')">
       <div id="fotosUbicarLista" class="hint">Escribe la OF para ver o añadir fotos.</div>
     </div>
 
@@ -13814,8 +13815,30 @@ function abrirCamaraFotos(of, proyecto, subproyecto, volverTipo, alCerrar){
     const m = document.getElementById('camFotosMsg'); if(m) m.textContent = 'Encuadra y pulsa Hacer foto. Puedes hacer varias.';
   }).catch(()=>{
     const m = document.getElementById('camFotosMsg');
-    if(m) m.textContent = 'No se pudo abrir la cámara. Revisa que la app tenga permiso de cámara.';
+    if(m){
+      m.textContent = 'No se pudo abrir la cámara de la app. Revisa el permiso de cámara o usa la del móvil.';
+      m.insertAdjacentHTML('afterend', '<button class="btn btn-primary" style="margin:8px 0;" onclick="document.getElementById(\'camFotosNativa\').click()">Usar la cámara del móvil</button><input type="file" id="camFotosNativa" accept="image/*" capture="environment" style="display:none" onchange="subirFotoCamaraNativa(this)">');
+    }
   });
+}
+// Foto con la cámara del móvil (cuando la de la app no abre). Guarda igual que la de la app.
+async function subirFotoCamaraNativa(input){
+  const files = Array.from(input.files || []);
+  input.value = '';
+  const c = camFotos;
+  const m = document.getElementById('camFotosMsg');
+  if(!files.length || !c) return;
+  if(m) m.textContent = 'Guardando foto…';
+  try{
+    const base64 = await comprimirFoto(files[0]);
+    const r = await llamarBackend('subirFotoPicking', { of: c.of, proyecto: c.proyecto, subproyecto: c.subproyecto, quien: c.quien, base64 }, 'sfn_' + Date.now(), 120000);
+    if(!r || r.ok === false){ if(m) m.textContent = (r && r.error) || 'No se pudo guardar la foto'; return; }
+    c.n++;
+    conteoFotosOF[c.of] = 1;
+    if(m) m.textContent = 'Foto guardada. Puedes sacar otra o pulsa Terminar.';
+  }catch(e){
+    if(m) m.textContent = 'No se pudo guardar la foto. Revisa la conexión y prueba de nuevo.';
+  }
 }
 async function hacerFotoCamara(){
   if(!camFotos || !camFotos.stream) return;
@@ -19524,8 +19547,9 @@ function resumenPickingHtml(){
     <div class="detail-block" id="fotosPickingBloque">
       <label>Fotos del picking</label>
       <div class="hint">Caja, etiquetas o lo que haga falta. Quedan guardadas con la OF.</div>
-      ${lectura ? '' : `<button class="btn btn-outline" style="margin:8px 0;" onclick="document.getElementById('fotosPickingInput').click()">Añadir fotos</button>
-      <input type="file" id="fotosPickingInput" accept="image/*" multiple style="display:none" onchange="subirFotosPicking(this)">`}
+      ${lectura ? '' : `<button class="btn btn-primary" style="margin:8px 0;" onclick="document.getElementById('fotosPickingCamara').click()">Hacer foto</button> <button class="btn btn-outline" style="margin:8px 0;" onclick="document.getElementById('fotosPickingInput').click()">Añadir fotos</button>
+      <input type="file" id="fotosPickingInput" accept="image/*" multiple style="display:none" onchange="subirFotosPicking(this)">
+      <input type="file" id="fotosPickingCamara" accept="image/*" capture="environment" style="display:none" onchange="subirFotosPicking(this)">`}
       <div id="fotosPickingLista" class="hint">Cargando fotos…</div>
     </div>
     ${s.incidencias.length ? `<label>Material faltante (${s.incidencias.length})</label>
