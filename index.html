@@ -536,7 +536,7 @@
 
 <header>
   <div id="bannerIceye" style="display:none; background:#B3261E; color:#fff; font-weight:700; text-align:center; padding:6px 10px; font-size:14px;"></div>
-  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v17dic-1007</span></div>
+  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v17dic-1008</span></div>
   <div class="user" id="userChip" onclick="abrirCambioUsuario()">Identificarse</div>
 </header>
 
@@ -13783,7 +13783,7 @@ function verFotosOF(of, proyecto, subproyecto){
   const o = escapeAtributo(verFotosCtx.of), pr = escapeAtributo(verFotosCtx.proyecto), su = escapeAtributo(verFotosCtx.subproyecto);
   mostrarSheet(`
     <h3>Fotos de la OF ${escapeHtml(verFotosCtx.of)}</h3>
-    <div id="verFotosLista" class="hint" style="margin:0 0 10px;">Cargando…</div>
+    <div id="verFotosLista" style="margin:0 0 10px;"><div class="hint">Cargando…</div></div>
     <button class="btn btn-primary" onclick="cerrarSheet(); abrirCamaraFotos('${o}','${pr}','${su}','', ()=>verFotosOF('${o}','${pr}','${su}'))">Sacar foto</button>
     <button class="btn btn-outline" onclick="cerrarSheet()">Cerrar</button>`);
   cargarFotosPicking('V');
@@ -13885,6 +13885,7 @@ function cargarFotosPicking(sufijo){
   if(!of){ cont.textContent = 'Escribe la OF para ver o añadir fotos.'; return; }
   llamarBackend('listarFotosPicking', { of, quien: usuarioActual || '' }, 'lfp_' + Date.now(), 30000).then(r=>{
     const fotos = (r && r.fotos) || [];
+    if(sufijo === 'V'){ pintarGaleriaFotos(fotos, cont); return; }
     if(!fotos.length){ cont.textContent = 'Todavía no hay fotos de esta OF.'; return; }
     cont.innerHTML = fotos.map(f=>`
       <div class="ticket" style="padding:8px 10px;">
@@ -13924,6 +13925,99 @@ function borrarFotoPicking(id, sufijo){
     toast('Foto borrada');
     cargarFotosPicking(sufijo || '');
   }).catch(()=>{ alert('Sin conexión: no se ha borrado la foto.'); });
+}
+/* ---------- galería de fotos de una OF ---------- */
+let galeriaFotos = [], galeriaIdx = 0;
+// Id del archivo de Drive a partir de la URL guardada en la hoja
+function idDriveFoto(url){
+  const m = String(url || '').match(/\/d\/([\w-]+)|[?&]id=([\w-]+)/);
+  return m ? (m[1] || m[2]) : '';
+}
+function urlVistaFoto(url, ancho){
+  const id = idDriveFoto(url);
+  return id ? 'https://drive.google.com/thumbnail?id=' + id + '&sz=w' + ancho : '';
+}
+function pintarGaleriaFotos(fotos, cont){
+  galeriaFotos = fotos;
+  if(!fotos.length){ cont.innerHTML = '<div class="hint">Todavía no hay fotos de esta OF.</div>'; return; }
+  cont.innerHTML = `<div style="display:grid; grid-template-columns:repeat(3,1fr); gap:6px;">${fotos.map((f,i)=>`
+      <button type="button" onclick="abrirGaleriaFotos(${i})" style="position:relative; padding:0; margin:0; border:1px solid #D5DCE4; border-radius:8px; background:#EEF2F5; aspect-ratio:1; overflow:hidden; cursor:pointer;">
+        <img src="${escapeAtributo(urlVistaFoto(f.url, 300))}" alt="Foto ${i+1}" loading="lazy" onerror="this.style.display='none'" style="width:100%; height:100%; object-fit:cover; display:block;">
+        <span style="position:absolute; left:4px; bottom:4px; background:rgba(0,0,0,0.6); color:#fff; font-size:12px; padding:1px 6px; border-radius:6px;">${i+1}</span>
+      </button>`).join('')}</div>
+    <div class="hint" style="margin-top:6px;">${fotos.length} foto${fotos.length===1?'':'s'} · toca una para verla grande</div>`;
+}
+function abrirGaleriaFotos(i){
+  galeriaIdx = i;
+  let g = document.getElementById('galeriaFotosOverlay');
+  if(!g){
+    g = document.createElement('div');
+    g.id = 'galeriaFotosOverlay';
+    g.style.cssText = 'position:fixed; inset:0; background:rgba(0,0,0,0.92); z-index:9500; display:flex; flex-direction:column; color:#fff;';
+    const boton = 'border:1px solid #fff; background:transparent; color:#fff; border-radius:10px; padding:10px 14px; font-size:15px; cursor:pointer;';
+    g.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:10px 12px;">
+        <span id="galeriaContador" style="font-size:14px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></span>
+        <button type="button" id="galeriaCerrar" style="${boton}">Cerrar</button>
+      </div>
+      <div style="flex:1; min-height:0; display:flex; align-items:center; justify-content:center; position:relative;">
+        <button type="button" id="galeriaAnt" aria-label="Foto anterior" style="position:absolute; left:4px; ${boton} padding:6px 12px;">‹</button>
+        <img id="galeriaImg" alt="Foto de la OF" style="max-width:100%; max-height:100%; object-fit:contain;">
+        <div id="galeriaAviso" style="display:none; padding:20px; text-align:center; font-size:14px;">No se puede ver aquí. Pulsa «Abrir original».</div>
+        <button type="button" id="galeriaSig" aria-label="Foto siguiente" style="position:absolute; right:4px; ${boton} padding:6px 12px;">›</button>
+      </div>
+      <div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap; padding:10px;">
+        <a id="galeriaAbrir" target="_blank" rel="noopener" style="${boton} text-decoration:none;">Abrir original</a>
+        <button type="button" id="galeriaBorrar" style="${boton} border-color:#F5B5B5; color:#F5B5B5;">Borrar</button>
+      </div>`;
+    document.body.appendChild(g);
+    g.querySelector('#galeriaCerrar').onclick = cerrarGaleriaFotos;
+    g.querySelector('#galeriaAnt').onclick = ()=>moverGaleriaFotos(-1);
+    g.querySelector('#galeriaSig').onclick = ()=>moverGaleriaFotos(1);
+    g.querySelector('#galeriaBorrar').onclick = borrarFotoDesdeGaleria;
+    const img = g.querySelector('#galeriaImg');
+    img.onerror = ()=>{ img.style.display = 'none'; document.getElementById('galeriaAviso').style.display = ''; };
+    let x0 = null;
+    g.addEventListener('touchstart', e=>{ x0 = e.touches[0].clientX; }, { passive:true });
+    g.addEventListener('touchend', e=>{
+      if(x0 === null) return;
+      const dx = e.changedTouches[0].clientX - x0; x0 = null;
+      if(Math.abs(dx) > 50) moverGaleriaFotos(dx < 0 ? 1 : -1);
+    }, { passive:true });
+  }
+  g.style.display = 'flex';
+  pintarGaleriaActual();
+}
+function pintarGaleriaActual(){
+  const f = galeriaFotos[galeriaIdx];
+  if(!f) return;
+  const n = galeriaFotos.length;
+  document.getElementById('galeriaContador').textContent = (galeriaIdx + 1) + ' de ' + n + ' · ' + (f.subidaPor || '') + ' · ' + (f.fecha || '');
+  const img = document.getElementById('galeriaImg');
+  const aviso = document.getElementById('galeriaAviso');
+  aviso.style.display = 'none';
+  img.style.display = '';
+  img.src = urlVistaFoto(f.url, 1600);
+  document.getElementById('galeriaAnt').style.visibility = galeriaIdx > 0 ? 'visible' : 'hidden';
+  document.getElementById('galeriaSig').style.visibility = galeriaIdx < n - 1 ? 'visible' : 'hidden';
+  document.getElementById('galeriaAbrir').href = f.url || '#';
+  document.getElementById('galeriaBorrar').style.display = f.puedeBorrar ? '' : 'none';
+}
+function moverGaleriaFotos(d){
+  const nueva = galeriaIdx + d;
+  if(nueva < 0 || nueva >= galeriaFotos.length) return;
+  galeriaIdx = nueva;
+  pintarGaleriaActual();
+}
+function cerrarGaleriaFotos(){
+  const g = document.getElementById('galeriaFotosOverlay');
+  if(g) g.style.display = 'none';
+}
+function borrarFotoDesdeGaleria(){
+  const f = galeriaFotos[galeriaIdx];
+  if(!f) return;
+  cerrarGaleriaFotos();
+  borrarFotoPicking(f.id, 'V');
 }
 /* ---------- papelera (solo administradores, 30 días) ---------- */
 let papeleraActual = [];
