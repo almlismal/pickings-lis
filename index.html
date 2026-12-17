@@ -536,7 +536,7 @@
 
 <header>
   <div id="bannerIceye" style="display:none; background:#B3261E; color:#fff; font-weight:700; text-align:center; padding:6px 10px; font-size:14px;"></div>
-  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v17dic-1006</span></div>
+  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v17dic-1007</span></div>
   <div class="user" id="userChip" onclick="abrirCambioUsuario()">Identificarse</div>
 </header>
 
@@ -17682,6 +17682,7 @@ function detalleHtml(p){
       ${(!entregado && usuarioActual && p.sync!=='pendiente' && String(p.id).indexOf('tmp_')!==0) ? `<button class="btn btn-outline" onclick="abrirReubicar('${p.id}')" style="margin-top:8px;">${Object.values(p.ubicaciones||{}).some(v=>String(v||'').trim()) ? 'Reubicar' : 'Ubicar la caja'}</button>` : ''}
       ${(p.hojasEscaneadas && p.hojasEscaneadas.length) ? `<button class="btn btn-outline" onclick="verHojasFirmadas('${p.id}')" style="border-width:2px; border-color:#0F5257;">Ver hoja firmada${firmadaPorHoja(p, p.hojasEscaneadas[p.hojasEscaneadas.length-1]) ? ' por: ' + escapeHtml(firmadaPorHoja(p, p.hojasEscaneadas[p.hojasEscaneadas.length-1])) : ''}${p.hojasEscaneadas.length > 1 ? ' (' + p.hojasEscaneadas.length + ')' : ''}</button>`
         : ((p.hojaPickingUrl || (p.componentesPicking && p.componentesPicking.length)) ? `<button class="btn btn-outline" onclick="verHojaPickingDetalle('${p.id}')">Ver hoja de picking</button>` : '')}
+      <button class="btn btn-outline" onclick="verFotosOF('${escapeAtributo(String(p.of))}','${escapeAtributo(p.proyecto||'')}','${escapeAtributo(p.subproyecto||'')}')" style="margin-top:8px;">Ver fotos${conteoFotosOF[String(p.of)] ? ' ('+conteoFotosOF[String(p.of)]+')' : ''}</button>
       ${(usuarioActual && p.sync!=='pendiente' && String(p.id).indexOf('tmp_')!==0 && p.hojasEscaneadas && p.hojasEscaneadas.length) ? `<button class="btn btn-ok" onclick="abrirEscanerHoja('${p.id}')">Escanear nueva hoja firmada</button>` : ((usuarioActual && entregado && p.sync!=='pendiente' && String(p.id).indexOf('tmp_')!==0) ? `<button class="btn btn-ok" onclick="abrirEscanerHoja('${p.id}')">Escanear hoja firmada</button>` : '')}
       ${gestionBtns}
     </div>
