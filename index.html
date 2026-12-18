@@ -536,7 +536,7 @@
 
 <header>
   <div id="bannerIceye" style="display:none; background:#B3261E; color:#fff; font-weight:700; text-align:center; padding:6px 10px; font-size:14px;"></div>
-  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v17dic-1012</span></div>
+  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v17dic-1013</span></div>
   <div class="user" id="userChip" onclick="abrirCambioUsuario()">Identificarse</div>
 </header>
 
@@ -13788,28 +13788,26 @@ function mostrarOpcionesFotoTrasTerminar(){
     <button class="btn btn-primary" onclick="cerrarSheet(); abrirCamaraFotos(cabFotoPendiente.of, cabFotoPendiente.proyecto, cabFotoPendiente.subproyecto, '', ()=>ir('realizar-inicio'))">Sacar foto</button>
     <button class="btn btn-outline" onclick="cerrarSheet(); ir('realizar-inicio')">Sacar foto luego</button>`, true);
 }
-// Obligatoria para terminar un picking y para entregarlo. Devuelve true si todas las OF tienen foto.
-function comprobarFotosObligatorias(lista, accion){
+// Al entregar la foto es opcional, pero avisa si la OF no tiene ninguna. Resuelve true si se entrega igual.
+let resolverAvisoFoto = null;
+function avisarFotoAntesDeEntregar(lista){
   const ofs = lista.map(p=>String(p.of));
   return llamarBackend('contarFotosOFs', { ofs, quien: usuarioActual || '' }, 'cfo_ob_' + Date.now(), 30000).then(r=>{
-    if(!r || r.ok === false){
-      mostrarSheet(`<h3>No se puede comprobar la foto</h3><p style="font-size:14px; color:var(--ink-soft); margin:0 0 12px;">${escapeHtml((r && r.error) || 'Revisa la conexión y prueba de nuevo.')}</p><button class="btn btn-outline" onclick="cerrarSheet()">Entendido</button>`);
-      return false;
-    }
+    if(!r || r.ok === false){ toast('No se pudo comprobar la foto'); return true; }
     const conteos = r.conteos || {};
     lista.forEach(p=>{ if(conteos[String(p.of)] > 0) conteoFotosOF[String(p.of)] = conteos[String(p.of)]; });
     const sin = lista.filter(p => !(conteos[String(p.of)] > 0));
     if(!sin.length) return true;
     const p0 = sin[0];
-    mostrarSheet(`<h3>Falta la foto</h3>
-      <p style="font-size:15px; color:var(--ink); margin:0 0 12px;"><b>Es obligatorio sacar la foto</b> de la OF ${escapeHtml(sin.map(p=>p.of).join(', '))} ${accion === 'terminar' ? 'antes de terminar el picking' : 'antes de entregar'}.</p>
-      <button class="btn btn-primary" onclick="cerrarSheet(); abrirCamaraFotos('${escapeAtributo(String(p0.of))}','${escapeAtributo(p0.proyecto||'')}','${escapeAtributo(p0.subproyecto||'')}','')">Sacar foto</button>
-      <button class="btn btn-outline" onclick="cerrarSheet()">Volver</button>`, true);
-    return false;
-  }).catch(()=>{
-    mostrarSheet(`<h3>Sin conexión</h3><p style="font-size:14px; color:var(--ink-soft); margin:0 0 12px;">No se puede comprobar la foto. Revisa la conexión y prueba de nuevo.</p><button class="btn btn-outline" onclick="cerrarSheet()">Entendido</button>`);
-    return false;
-  });
+    const o = escapeAtributo(String(p0.of)), pr = escapeAtributo(p0.proyecto||''), su = escapeAtributo(p0.subproyecto||'');
+    return new Promise(res=>{
+      resolverAvisoFoto = res;
+      mostrarSheet(`<h3>Esta OF no tiene foto</h3>
+        <p style="font-size:15px; color:var(--ink); margin:0 0 12px;">La foto no es obligatoria, pero es recomendable sacarla. OF ${escapeHtml(sin.map(p=>p.of).join(', '))}.</p>
+        <button class="btn btn-primary" onclick="cerrarSheet(); resolverAvisoFoto(false); abrirCamaraFotos('${o}','${pr}','${su}','')">Sacar foto</button>
+        <button class="btn btn-outline" onclick="cerrarSheet(); resolverAvisoFoto(true)">Entregar sin foto</button>`, true);
+    });
+  }).catch(()=>{ toast('No se pudo comprobar la foto'); return true; });
 }
 // Cuántas fotos tiene cada OF (pendiente, en espera o entregada). 0 = sin fotos.
 let conteoFotosOF = {};
@@ -21048,7 +21046,7 @@ async function confirmarEntrega(tipo){
     if(!a){ toast('Falta a quién se entrega'); return; }
     if(!firmaConfirmada){ toast('Confirma que va a firmar la hoja de picking'); return; }
     if(hojaSubiendo(p.id)){ toast('La hoja firmada todavía se está subiendo: espera a que termine'); return; }
-    if(!(await comprobarFotosObligatorias([p], 'entregar'))) return;
+    if(!(await avisarFotoAntesDeEntregar([p]))) return;
     const requiereHoja = !!(usuarioActual && String(p.id).indexOf('tmp_')!==0);
     if(requiereHoja && !entregaFirmadaSubida && !entregaSinHoja){ toast('Escanea la hoja firmada o pulsa “Excepción: no hay hoja firmada”'); return; }
 
