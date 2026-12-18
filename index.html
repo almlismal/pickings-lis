@@ -536,7 +536,7 @@
 
 <header>
   <div id="bannerIceye" style="display:none; background:#B3261E; color:#fff; font-weight:700; text-align:center; padding:6px 10px; font-size:14px;"></div>
-  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v17dic-1011</span></div>
+  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v17dic-1012</span></div>
   <div class="user" id="userChip" onclick="abrirCambioUsuario()">Identificarse</div>
 </header>
 
@@ -13481,6 +13481,7 @@ function ir(pantalla, esVolver){
   if(pantalla==='admin-sinubicar') entrarAAdminSinUbicar();
   if(pantalla==='admin-papelera') entrarAPapelera();
   cargarConteoFotos();
+  refrescarProyectosIceye();
   setTimeout(actualizarBannerIceye, 0);
   if(pantalla==='admin-ubicaciones') entrarAAdminUbicaciones();
   if(pantalla==='escanear') iniciarEscaner();
@@ -13670,6 +13671,8 @@ function entrarAAdmin(){
     sec('Almacén') +
     adminBoton('', 'Mapa de ocupación Z-00', "ir('admin-mapa')") +
     adminBoton('', 'OF sin ubicar', "ir('admin-sinubicar')") +
+    sec('ICEYE') +
+    adminBoton('', 'Proyectos ICEYE', "abrirProyectosIceye()") +
     sec('Registros') +
     adminBoton('', 'Consultas (quién mira qué)', "abrirRegistroAdmin('Consultas')") +
     adminBoton('', 'Historial de cambios', "abrirRegistroAdmin('Historial')") +
@@ -13692,7 +13695,58 @@ function entrarAAdmin(){
 }
 
 /* ---------- proyectos ICEYE (franja roja y etiqueta en las tarjetas) ---------- */
-const PROYECTOS_ICEYE = ['2025-275','2026-045','2026-096','2025-364','2026-102','2026-020','2026-196','2026-184'];
+let PROYECTOS_ICEYE = ['2025-275','2026-045','2026-096','2025-364','2026-102','2026-020','2026-196','2026-184'];
+// La lista la cambian los administradores en el servidor; se vuelve a leer cada minuto como mucho
+let iceyeCargadoEn = 0;
+function refrescarProyectosIceye(forzar){
+  if(!forzar && Date.now() - iceyeCargadoEn < 60000) return;
+  iceyeCargadoEn = Date.now();
+  llamarBackend('listarIceye', {}, 'iceye_' + Date.now(), 30000).then(r=>{
+    if(r && r.ok !== false && Array.isArray(r.proyectos)){
+      PROYECTOS_ICEYE = r.proyectos;
+      actualizarBannerIceye();
+      renderPendientes();
+    }
+  }).catch(()=>{ iceyeCargadoEn = 0; });
+}
+// Ventana de administrador: añadir y quitar proyectos ICEYE
+function abrirProyectosIceye(){
+  refrescarProyectosIceye(true);
+  pintarProyectosIceye();
+}
+function pintarProyectosIceye(){
+  const lista = PROYECTOS_ICEYE.slice().sort();
+  mostrarSheet(`
+    <h3>Proyectos ICEYE</h3>
+    <p class="hint" style="margin:0 0 8px;">Las OF de estos proyectos muestran el aviso rojo y la etiqueta ICEYE. Escribe el código tal cual, por ejemplo 2026-123.</p>
+    <div style="display:flex; gap:8px; margin-bottom:10px;">
+      <input id="iceyeNuevo" type="text" inputmode="numeric" placeholder="2026-123" maxlength="8" style="flex:1; font-size:16px;">
+      <button class="btn btn-primary" style="width:auto; margin:0;" onclick="anadirProyectoIceye()">Añadir</button>
+    </div>
+    <div>${lista.map(c=>`<div style="display:flex; justify-content:space-between; align-items:center; padding:8px 0; border-bottom:1px solid #E5E9EE;"><b>${escapeHtml(c)}</b><button class="btn btn-outline" style="width:auto; margin:0; padding:6px 12px; font-size:13px; color:#B33A3A; border-color:#B33A3A;" onclick="quitarProyectoIceye('${escapeAtributo(c)}')">Quitar</button></div>`).join('')}</div>
+    <button class="btn btn-outline" style="margin-top:12px;" onclick="cerrarSheet()">Cerrar</button>`);
+}
+function anadirProyectoIceye(){
+  const v = String((document.getElementById('iceyeNuevo') || {}).value || '').trim();
+  if(!v){ toast('Escribe el código del proyecto'); return; }
+  adminLlamar('adminIceyeAnadir', { codigo: v }, 60000).then(r=>{
+    if(!r || r.ok === false){ toast((r && r.error) || 'No se pudo añadir'); return; }
+    PROYECTOS_ICEYE = r.proyectos;
+    actualizarBannerIceye(); renderPendientes();
+    toast('Proyecto ICEYE añadido');
+    pintarProyectosIceye();
+  }).catch(err=>{ toast(err.message || 'No se pudo añadir'); });
+}
+function quitarProyectoIceye(c){
+  if(!confirm('¿Quitar el proyecto ' + c + ' de ICEYE? Sus OF dejarán de mostrar el aviso.')) return;
+  adminLlamar('adminIceyeQuitar', { codigo: c }, 60000).then(r=>{
+    if(!r || r.ok === false){ toast((r && r.error) || 'No se pudo quitar'); return; }
+    PROYECTOS_ICEYE = r.proyectos;
+    actualizarBannerIceye(); renderPendientes();
+    toast('Proyecto ICEYE quitado');
+    pintarProyectosIceye();
+  }).catch(err=>{ toast(err.message || 'No se pudo quitar'); });
+}
 // Coincide con el código de proyecto, sea solo o seguido de subproyecto (2026-096 y 2026-096-00-04)
 function esIceye(proyecto){
   const p = String(proyecto || '').trim();
