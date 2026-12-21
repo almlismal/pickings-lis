@@ -535,7 +535,7 @@
 <body>
 
 <header>
-  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v17dic-1014</span></div>
+  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v17dic-1015</span></div>
   <div class="user" id="userChip" onclick="abrirCambioUsuario()">Identificarse</div>
 </header>
 <div id="bannerIceye" style="display:none; background:#B3261E; color:#fff; font-weight:700; text-align:center; padding:1px 6px; font-size:11px; line-height:1.2; letter-spacing:0.02em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"></div>
@@ -18600,13 +18600,9 @@ function empezarBipado(conPda){
   if(!/^\d{8}$/.test(of)){ toast('La OF debe tener 8 números — revisa que no falte o sobre ninguno'); return; }
   if(!proyecto){ toast('Falta el proyecto (es obligatorio)'); const cp = document.getElementById('rp_proyecto'); if(cp) cp.focus(); return; }
   if(rpModoExtra){
-    // Antes de empezar un extra: ¿ya hay un picking extra de esta OF?
-    llamarBackend('estadoOfExtra', { of: of, quien: usuarioActual || '' }, 'estof_' + Date.now(), 30000)
-      .then(r => {
-        if(r && r.ok !== false && (r.existentes || []).length){ avisoOfExtraExistente({ of: of, proyecto: proyecto, subproyecto: subproyecto, conPda: conPda, lista: r.existentes }); }
-        else { entrarBipadoNuevo(of, proyecto, subproyecto, conPda); }
-      })
-      .catch(() => entrarBipadoNuevo(of, proyecto, subproyecto, conPda));
+    // Los extras no avisan de los que ya existen para la OF: se empieza directamente.
+    // Si ya hay uno igual, el servidor lo pregunta al guardar ("¿Otro picking igual?").
+    entrarBipadoNuevo(of, proyecto, subproyecto, conPda);
     return;
   }
   entrarBipadoNuevo(of, proyecto, subproyecto, conPda);
