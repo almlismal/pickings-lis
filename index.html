@@ -535,7 +535,7 @@
 <body>
 
 <header>
-  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v17dic-1017</span></div>
+  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v17dic-1018</span></div>
   <div class="user" id="userChip" onclick="abrirCambioUsuario()">Identificarse</div>
 </header>
 <div id="bannerIceye" style="display:none; background:#B3261E; color:#fff; font-weight:700; text-align:center; padding:1px 6px; font-size:11px; line-height:1.2; letter-spacing:0.02em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"></div>
@@ -14579,43 +14579,62 @@ function verTiemposPicking(contId){
     const c = document.getElementById(contId); if(!c) return;
     if(!r || r.ok === false){ c.innerHTML = `<div class="obs-box">${escapeHtml((r && r.error) || 'No se pudo calcular')}</div>`; return; }
     const res = calcularTiemposPicking(r.filas || [], rango);
-    // Redondeo coherente: la pausa es el total redondeado menos el trabajo redondeado, para que las cifras cuadren
-    const trab = p => Math.round(p.trabajo);
-    const pausa = p => Math.max(0, Math.round(p.total) - Math.round(p.trabajo));
-    const celda = (t, extra) => `<td style="text-align:right; white-space:nowrap; ${extra || ''}">${t}</td>`;
-    const cabecera = '<tr><th style="text-align:left;">Día</th><th style="text-align:left;">OF</th><th style="text-align:left;">Personas</th><th style="text-align:right; white-space:nowrap;">Total</th><th style="text-align:right; white-space:nowrap;">Pausas</th><th style="text-align:right; white-space:nowrap;">Trabajo</th><th style="text-align:right; white-space:nowrap;">Huecos</th></tr>';
-    const fila = (p) => `<tr><td style="white-space:nowrap;">${escapeHtml(p.dia)}</td><td style="white-space:nowrap;">${escapeHtml(p.of)}</td><td>${escapeHtml(p.personas.join(', ') || '—')}${p.dosPersonas ? '<br><span style="font-size:11px; color:var(--ink-soft);">Trabajo de 2 personas · suma ' + Math.round(p.suma) + ' min</span>' : ''}</td>${celda(Math.round(p.total) + ' min')}${celda(pausa(p) + ' min')}${celda(trab(p) + ' min')}${celda(p.huecos)}</tr>`;
-    // En curso: sin fecha repetida ni huecos (todavía no se usan); hora de inicio en su lugar
     const hora = ms => new Date(ms).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
-    const filaEnCurso = (p) => `<tr><td style="white-space:nowrap;">${escapeHtml(p.of)}</td><td>${escapeHtml(p.personas.join(', ') || '—')}</td>${celda(hora(p.inicio))}${celda(trab(p) + ' min')}${celda(pausa(p) + ' min')}</tr>`;
-    const cabeceraEnCurso = '<tr><th style="text-align:left;">OF</th><th style="text-align:left;">Persona</th><th style="text-align:right; white-space:nowrap;">Inicio</th><th style="text-align:right; white-space:nowrap;">Trabajo</th><th style="text-align:right; white-space:nowrap;">Pausas</th></tr>';
-    const leyenda = '<div class="hint" style="margin-top:6px; font-size:12px;">Trabajo = tiempo con alguien trabajando el picking. Pausas = tiempo sin nadie trabajándolo.</div>';
-    const bloqueEnCurso = res.enCurso.length ? `<div class="hint" style="margin:14px 0 4px; font-weight:700; text-transform:uppercase; font-size:11px;">En curso o pausados</div>
-      <div style="overflow-x:auto;"><table style="width:100%; font-size:13px;">${cabeceraEnCurso}${res.enCurso.map(filaEnCurso).join('')}</table></div>
-      <div class="hint" style="margin-top:4px; font-size:12px;">No cuentan para la media hasta que se terminen.</div>${leyenda}` : '';
-    if(!res.picks.length){
-      c.innerHTML = '<div class="hint" style="margin-top:10px;">No hay pickings terminados en ese rango.</div>' + bloqueEnCurso;
+    const titulo = t => `<div class="inv-sec" style="margin-top:16px;">${t}</div>`;
+    const nota = t => `<div class="inv-nota">${t}</div>`;
+    // Tarjeta con una cifra grande y una frase que dice qué es
+    const tarjeta = (cifra, etiqueta, ayuda, color) => `<div style="flex:1 1 45%; border:1px solid #D5DCE4; border-top:4px solid ${color}; border-radius:12px; padding:10px; background:#fff;">
+      <div style="font-size:24px; font-weight:800; color:${color};">${cifra}</div>
+      <div style="font-size:13px; font-weight:700;">${etiqueta}</div>
+      <div style="font-size:12px; color:#5A6B7B; margin-top:2px;">${ayuda}</div></div>`;
+    // Barras horizontales: la cifra más alta llena la barra
+    const barras = (filas, color) => {
+      const max = Math.max(1, ...filas.map(f => f.valor));
+      return filas.map(f => `<div style="display:flex; align-items:center; gap:8px; margin:8px 0; font-size:13px;">
+        <div style="flex:0 0 36%; min-width:0;">${f.etiqueta}</div>
+        <div style="flex:1; background:#EEF2F5; border-radius:6px; height:14px; overflow:hidden;"><div style="width:${Math.max(4, Math.round(f.valor / max * 100))}%; height:100%; background:${color};"></div></div>
+        <div style="flex:0 0 auto; font-weight:700; white-space:nowrap;">${f.texto}</div></div>`).join('');
+    };
+    if(!res.picks.length && !res.enCurso.length){
+      c.innerHTML = '<div class="empty">No hay pickings en ese rango.</div>';
       return;
     }
-    const bloquesHtml = res.bloques.length ? `<div class="hint" style="margin:14px 0 4px; font-weight:700; text-transform:uppercase; font-size:11px;">Bloques por día</div>
-      <div style="overflow-x:auto;"><table style="width:100%; font-size:13px;"><tr><th style="text-align:left;">Día</th><th style="text-align:right; white-space:nowrap;">OF</th><th style="text-align:right; white-space:nowrap;">Trabajo medio</th><th style="text-align:right; white-space:nowrap;">Horas</th><th style="text-align:right; white-space:nowrap;">Duración</th></tr>
-      ${res.bloques.map(b => `<tr><td style="white-space:nowrap;">${escapeHtml(b.dia)}</td><td style="text-align:right;">${b.n}</td><td style="text-align:right; white-space:nowrap;">${Math.round(b.trabajoMedio)} min</td><td style="text-align:right; white-space:nowrap;">${hora(b.inicio)}–${hora(b.fin)}</td><td style="text-align:right; white-space:nowrap;">${Math.round(b.duracion)} min</td></tr>`).join('')}
-      </table></div>` : '';
-    const motivosOrden = Object.keys(res.motivos).sort((x, y) => res.motivos[y].min - res.motivos[x].min);
-    const motivosHtml = motivosOrden.length ? `<div class="hint" style="margin:14px 0 4px; font-weight:700; text-transform:uppercase; font-size:11px;">Pausas por motivo</div>
-      <div style="overflow-x:auto;"><table style="width:100%; font-size:13px;"><tr><th style="text-align:left;">Motivo</th><th style="text-align:right; white-space:nowrap;">Veces</th><th style="text-align:right; white-space:nowrap;">Minutos</th></tr>
-      ${motivosOrden.map(k => `<tr><td>${escapeHtml(k)}</td><td style="text-align:right;">${res.motivos[k].veces}</td><td style="text-align:right; white-space:nowrap;">${Math.round(res.motivos[k].min)} min</td></tr>`).join('')}
-      </table></div>` : '';
-    c.innerHTML = `<table style="width:100%; font-size:14px; margin-top:10px;">
-      <tr><th style="text-align:left;">Pickings terminados</th><td style="text-align:right;"><b>${res.picks.length}</b></td></tr>
-      <tr><th style="text-align:left;">Pickings normales</th><td style="text-align:right;"><b>${res.normales}</b></td></tr>
-      <tr><th style="text-align:left;">Tiempo medio de trabajo (normales)</th><td style="text-align:right;"><b>${Math.round(res.media)} min</b></td></tr>
-      <tr><th style="text-align:left;">Atípicos (trabajo más de ${Math.round(res.umbral)} min)</th><td style="text-align:right;"><b>${res.atipicos.length}</b></td></tr>
-    </table>
-    ${bloquesHtml}${motivosHtml}
-    ${res.atipicos.length ? `<div class="hint" style="margin:14px 0 4px; font-weight:700; text-transform:uppercase; font-size:11px;">Atípicos</div>
-      <div style="overflow-x:auto;"><table style="width:100%; font-size:13px;">${cabecera}${res.atipicos.map(fila).join('')}</table></div>` : ''}
-    ${bloqueEnCurso}`;
+    let html = '';
+    if(res.picks.length){
+      html += `<div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px;">
+        ${tarjeta(res.picks.length, 'Pickings terminados', 'Todos los que se han acabado en el periodo', '#1F4E79')}
+        ${tarjeta(Math.round(res.media) + ' min', 'Tiempo medio', 'Lo que se trabaja de media un picking normal', '#2E7D5B')}
+        ${tarjeta(res.atipicos.length, 'Atípicos', 'Tardaron más del doble de lo normal', '#B33A3A')}
+        ${tarjeta(res.normales, 'Normales', 'Los que cuentan para la media', '#5A6B7B')}
+      </div>
+      ${nota('Trabajo = tiempo con alguien trabajando el picking. Pausa = tiempo en que nadie lo trabaja.')}`;
+      if(res.bloques.length){
+        html += titulo('Trabajo por día') + nota('Cada barra es el tiempo medio que se trabaja un picking ese día.');
+        html += barras(res.bloques.map(b => ({ etiqueta: escapeHtml(b.dia.slice(8) + '/' + b.dia.slice(5, 7)), valor: b.trabajoMedio, texto: Math.round(b.trabajoMedio) + ' min' })), '#1F4E79');
+      }
+      const motivosOrden = Object.keys(res.motivos).sort((x, y) => res.motivos[y].min - res.motivos[x].min);
+      if(motivosOrden.length){
+        html += titulo('Por qué se para') + nota('Minutos que el picking estuvo parado, según el motivo de la pausa.');
+        html += barras(motivosOrden.map(k => ({ etiqueta: escapeHtml(k), valor: res.motivos[k].min, texto: Math.round(res.motivos[k].min) + ' min · ' + res.motivos[k].veces + ' vez' + (res.motivos[k].veces === 1 ? '' : 'es') })), '#C77700');
+      }
+      if(res.atipicos.length){
+        html += titulo('Pickings atípicos') + nota('Tardaron más de ' + Math.round(res.umbral) + ' min trabajando. Conviene mirar qué pasó.');
+        html += res.atipicos.map(p => `<div class="ticket" style="padding:10px 12px; margin-top:6px;">
+          <div class="ticket-top"><span class="ticket-of">OF ${escapeHtml(p.of)}</span><span class="ticket-date">${escapeHtml(p.dia)}</span></div>
+          <div class="ticket-proj">${escapeHtml(p.personas.join(', ') || '—')}${p.dosPersonas ? ' · 2 personas' : ''}</div>
+          <div class="ticket-proj" style="font-size:14px;"><b>${Math.round(p.trabajo)} min trabajando</b> · ${Math.round(p.total - p.trabajo)} min parado</div>
+        </div>`).join('');
+      }
+    }
+    if(res.enCurso.length){
+      html += titulo('En curso o pausados') + nota('No cuentan para la media hasta que se terminen.');
+      html += res.enCurso.map(p => `<div class="ticket" style="padding:10px 12px; margin-top:6px;">
+        <div class="ticket-top"><span class="ticket-of">OF ${escapeHtml(p.of)}</span><span class="ticket-date">desde ${hora(p.inicio)}</span></div>
+        <div class="ticket-proj">${escapeHtml(p.personas.join(', ') || '—')}</div>
+        <div class="ticket-proj" style="font-size:14px;">${Math.round(p.trabajo)} min trabajados · ${Math.round(p.total - p.trabajo)} min parados</div>
+      </div>`).join('');
+    }
+    c.innerHTML = html;
   }).catch(() => { const c = document.getElementById(contId); if(c) c.textContent = 'No se pudo calcular.'; });
 }
 // ---- Informe completo: las tres estadísticas juntas, con el mismo periodo ----
