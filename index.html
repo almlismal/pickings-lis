@@ -535,7 +535,7 @@
 <body>
 
 <header>
-  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v17dic-1018</span></div>
+  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v17dic-1020</span></div>
   <div class="user" id="userChip" onclick="abrirCambioUsuario()">Identificarse</div>
 </header>
 <div id="bannerIceye" style="display:none; background:#B3261E; color:#fff; font-weight:700; text-align:center; padding:1px 6px; font-size:11px; line-height:1.2; letter-spacing:0.02em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"></div>
@@ -12491,7 +12491,18 @@ function terminarPicking(){
     }
   }
   guardarUltimaOFParaCopiar();
-  irAResumenPicking();
+  terminarDirecto();
+}
+// Terminar guarda la hoja directamente (antes había una pantalla de resumen y otro "Terminar")
+function terminarDirecto(omitirDuplicados){
+  if(!sesionPicking) return;
+  detenerBipCamara();
+  if(sesionPicking.extra){ finalizarPickingExtra(); return; }
+  if(!omitirDuplicados && gruposDuplicados().length){
+    mostrarDuplicados(() => terminarDirecto(true));
+    return;
+  }
+  terminarPickingDesdeResumen(null);
 }
 
 // Autor de una línea; las antiguas sin "por" se atribuyen al creador del borrador.
@@ -13774,13 +13785,9 @@ function actualizarBannerIceye(){
 // Tras guardar la hoja al terminar: la foto NO es obligatoria aquí (puede empezar una persona y terminar otra).
 // Se ofrece sacarla ahora o luego. La foto obligatoria sigue siendo al entregar.
 let cabFotoPendiente = null;
+// La foto ya no se pide al terminar (es opcional; al entregar la app avisa si falta)
 function pedirFotoTrasTerminar(cab){
-  cabFotoPendiente = cab;
-  llamarBackend('contarFotosOFs', { ofs: [String(cab.of)], quien: usuarioActual || '' }, 'cfo_tr_' + Date.now(), 30000).then(r=>{
-    const n = (r && r.ok !== false) ? ((r.conteos || {})[String(cab.of)] || 0) : 0;
-    if(n > 0){ conteoFotosOF[String(cab.of)] = n; ir('realizar-inicio'); return; }
-    mostrarOpcionesFotoTrasTerminar();
-  }).catch(()=> mostrarOpcionesFotoTrasTerminar());
+  ir('realizar-inicio');
 }
 function mostrarOpcionesFotoTrasTerminar(){
   const c = cabFotoPendiente || {};
@@ -17039,10 +17046,22 @@ async function guardarPicking(){
   // Antes de mostrar la confirmación, SIEMPRE se abre la cámara sola para
   // bipar la etiqueta y comprobar que la OF escrita es la de verdad — no
   // es un botón aparte que haya que acordarse de tocar.
-  iniciarVerificacionAntesDeConfirmar(datosNuevos);
+  // Ya no se abre la cámara: las etiquetas se bipan en el picking, así que no hace falta comprobar la OF aquí.
+  // Si las líneas ya son de dos personas, quién lo hizo está claro: se registra sin pedir confirmación.
+  const autoresNuevos = [];
+  (datosNuevos.componentes || []).forEach(c => { const a = String(c.por || '').trim(); if(a && !autoresNuevos.some(x => normalizarNombre(x) === normalizarNombre(a))) autoresNuevos.push(a); });
+  const registradorNuevo = datosNuevos.registradoPor || usuarioActual || '';
+  const otroAutor = autoresNuevos.find(a => normalizarNombre(a) !== normalizarNombre(registradorNuevo));
+  if(otroAutor){
+    if(!datosNuevos.segundaPersona) datosNuevos.segundaPersona = otroAutor;
+    pendienteRegistro = datosNuevos;
+    confirmarPasoRegistro(false);
+    return;
+  }
+  mostrarConfirmacionRegistro(datosNuevos, false, true);
 }
 
-function mostrarConfirmacionRegistro(datos, verificada){
+function mostrarConfirmacionRegistro(datos, verificada, sinComprobar){
   pendienteRegistro = datos;
   // Si el picking ya trae líneas de otras personas, ya sabemos quién lo hizo: no se vuelve a preguntar
   const registrador = datos.registradoPor || usuarioActual || '';
@@ -17059,7 +17078,7 @@ function mostrarConfirmacionRegistro(datos, verificada){
     <div style="text-align:center; margin:14px 0 10px;">
       <div style="font-size:12px; color:var(--ink-soft); text-transform:uppercase; letter-spacing:0.06em;">OF</div>
       <div style="font-family:var(--mono); font-size:40px; font-weight:700; letter-spacing:1px; line-height:1.1; margin-top:4px; word-break:break-all;">${datos.of}</div>
-      <div style="margin-top:6px; font-size:12px; font-weight:700; color:${verificada ? '#2E7D32' : '#B33A3A'};">${verificada ? 'Comprobada con la cámara' : 'No se comprobó con la cámara'}</div>
+      ${sinComprobar ? '' : `<div style="margin-top:6px; font-size:12px; font-weight:700; color:${verificada ? '#2E7D32' : '#B33A3A'};">${verificada ? 'Comprobada con la cámara' : 'No se comprobó con la cámara'}</div>`}
     </div>
     <p style="font-size:14px; color:var(--ink-soft); text-align:center; margin:0 0 4px;">
       Proyecto <b style="color:var(--ink);">${datos.proyecto || '—'}</b>${datos.subproyecto ? ` · FM <b style="color:var(--ink);">${datos.subproyecto}</b>` : ''}
@@ -17070,7 +17089,7 @@ function mostrarConfirmacionRegistro(datos, verificada){
     <div id="segundaPersonaBurbujas" style="display:flex; flex-wrap:wrap; gap:6px; margin:0 0 12px;">${burbujasSegundaPersona(datos.segundaPersona || '', datos.registradoPor || usuarioActual)}</div>`}
     <button class="btn btn-primary" onclick="confirmarPasoRegistro(false)">✓ Está bien, registrar</button>
     <button class="btn btn-outline" onclick="confirmarPasoRegistro(true)">Registrar y añadir otra OF de este proyecto</button>
-    ${!verificada ? `<button class="btn btn-outline" onclick="verificarOfConCamara()">Escanear la etiqueta para comprobar la OF</button>` : ''}
+    ${(!verificada && !sinComprobar) ? `<button class="btn btn-outline" onclick="verificarOfConCamara()">Escanear la etiqueta para comprobar la OF</button>` : ''}
     <button class="btn btn-outline" onclick="cerrarSheet()">Revisar datos</button>
   `);
 }
