@@ -535,7 +535,7 @@
 <body>
 
 <header>
-  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v17dic-1015</span></div>
+  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v17dic-1017</span></div>
   <div class="user" id="userChip" onclick="abrirCambioUsuario()">Identificarse</div>
 </header>
 <div id="bannerIceye" style="display:none; background:#B3261E; color:#fff; font-weight:700; text-align:center; padding:1px 6px; font-size:11px; line-height:1.2; letter-spacing:0.02em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"></div>
@@ -12669,7 +12669,6 @@ function retomarPausado(id, confirmado){
   if(!d || d.borrado) return;
   if(!usuarioActual){ abrirCambioUsuario(); toast('Primero identifícate'); return; }
   const admin = esAdminSheet(usuarioActual);
-  if(enUsoPorOtro(d) && admin){ abrirPausadoSoloLectura(d); return; }
   const yo = normalizarNombre(usuarioActual);
   const autorDeD = x => x.por || d.creadoPor || '';
   const ajenas = d.sesion ? (d.sesion.componentes || []).concat(d.sesion.incidencias || []).filter(x => normalizarNombre(autorDeD(x)) !== yo) : [];
@@ -12749,7 +12748,9 @@ function renderPausados(){
       const nLin = d.fase==='bip' ? ((d.sesion&&d.sesion.componentes)||[]).length : ((d.pendiente&&d.pendiente.componentes)||[]).length;
       const nInc = d.fase==='bip' ? ((d.sesion&&d.sesion.incidencias)||[]).length : ((d.pendiente&&d.pendiente.incidencias)||[]).length;
       const uso = enUsoPorOtro(d);
-      const bloqueado = uso && !esAdminSheet(usuarioActual);
+      const bloqueado = uso;
+      const lineasD = d.fase==='bip' ? d.sesion : d.pendiente;
+      const hayAjenas = !!lineasD && (lineasD.componentes || []).concat(lineasD.incidencias || []).some(x => normalizarNombre(x.por || d.creadoPor || '') !== normalizarNombre(usuarioActual || ''));
       const viejo = (Date.now() - new Date(d.actualizado||0).getTime()) > 2*86400000;
       return `<div class="ticket" style="cursor:pointer;" onclick="retomarPausado('${escapeAtributo(d.id)}')">
         <div class="ticket-top"><span class="ticket-of">OF ${escapeHtml(d.of||'—')}</span><span class="ticket-date">${bloqueado ? '' : `${nLin} línea${nLin===1?'':'s'}${nInc ? ' · '+nInc+' incid.' : ''}`}</span></div>
@@ -12760,7 +12761,7 @@ function renderPausados(){
         ${viejo ? `<div class="ticket-proj" style="color:var(--warn-ink); font-size:12px;">Lleva más de 2 días parado</div>` : ''}
         <div class="acciones-tarjeta">
           ${d.fase==='bip' && !bloqueado ? botonTarjeta('Ver hoja parcial', `hojaParcialDePausado('${escapeAtributo(d.id)}')`) : ''}
-          ${bloqueado ? '' : botonTarjeta('Descartar', `descartarPausado('${escapeAtributo(d.id)}')`, '#B33A3A')}
+          ${(bloqueado || hayAjenas) ? '' : botonTarjeta('Descartar', `descartarPausado('${escapeAtributo(d.id)}')`, '#B33A3A')}
         </div>
       </div>`;
     }).join('')}
@@ -19161,9 +19162,10 @@ function guardarUltimaOFParaCopiar(){
     if(!sesionPicking || !sesionPicking.componentes || !sesionPicking.componentes.length) return;
     const clave = claveProyectoCopia(sesionPicking.proyecto);
     if(!clave) return;
-    const lineas = sesionPicking.componentes.filter(c => !c.pendiente).map(c => ({ codigo: c.codigo, cantidad: c.cantidad, lote: c.lote }));
+    const lineas = sesionPicking.componentes.filter(c => !c.pendiente).map(c => ({ codigo: c.codigo, cantidad: c.cantidad, lote: c.lote, obs: c.obs || '' }));
+    const incidencias = (sesionPicking.incidencias || []).map(i => ({ codigo: i.codigo, motivo: i.motivo }));
     const mapa = leerMapaCopia();
-    mapa[clave] = { of: sesionPicking.of, lineas: lineas };
+    mapa[clave] = { of: sesionPicking.of, lineas: lineas, incidencias: incidencias };
     localStorage.setItem('lisUltimaOFCopiaPorProyecto', JSON.stringify(mapa));
   }catch(e){}
 }
@@ -19189,9 +19191,24 @@ function copiarDeOFAnterior(){
   const yaTiene = new Set(sesionPicking.componentes.map(c => String(c.codigo)));
   const nuevas = ultima.lineas.filter(l => !yaTiene.has(String(l.codigo)));
   nuevas.forEach(l => {
-    sesionPicking.componentes.push({ codigo: l.codigo, cantidad: l.cantidad, lote: l.lote || 'N/A', por: yo, pendiente: true, copiadaDe: ultima.of });
+    const linea = { codigo: l.codigo, cantidad: l.cantidad, lote: l.lote || 'N/A', por: yo, pendiente: true, copiadaDe: ultima.of };
+    if(l.obs) linea.obs = l.obs;
+    sesionPicking.componentes.push(linea);
   });
-  toast(nuevas.length ? ('Copiadas ' + nuevas.length + ' líneas que faltaban. Confirma cada una o cámbiala.') : 'Esta OF ya tiene todos los componentes de la anterior');
+  // Incidencias de la OF anterior (si la OF nueva no tiene ya la misma)
+  const incidenciasYa = new Set((sesionPicking.incidencias || []).map(i => String(i.codigo) + '|' + String(i.motivo)));
+  let incCopiadas = 0;
+  (ultima.incidencias || []).forEach(i => {
+    const clave = String(i.codigo) + '|' + String(i.motivo);
+    if(incidenciasYa.has(clave)) return;
+    incidenciasYa.add(clave);
+    sesionPicking.incidencias.push({ codigo: i.codigo, motivo: i.motivo, por: yo });
+    incCopiadas++;
+  });
+  const partes = [];
+  if(nuevas.length) partes.push('Copiadas ' + nuevas.length + ' líneas que faltaban (confirma cada una o cámbiala)');
+  if(incCopiadas) partes.push(incCopiadas + ' incidencia' + (incCopiadas === 1 ? '' : 's'));
+  toast(partes.length ? partes.join('. ') + '.' : 'Esta OF ya tiene todos los componentes y las incidencias de la anterior');
   refrescarBipUI();
 }
 function confirmarLineaCopiada(idx){
