@@ -535,7 +535,7 @@
 <body>
 
 <header>
-  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v23dic-1029</span></div>
+  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v23dic-1030</span></div>
   <div class="user" id="userChip" onclick="abrirCambioUsuario()">Identificarse</div>
 </header>
 <div id="bannerIceye" style="display:none; background:#B3261E; color:#fff; font-weight:700; text-align:center; padding:1px 6px; font-size:11px; line-height:1.2; letter-spacing:0.02em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"></div>
@@ -12515,6 +12515,8 @@ function enviarInformeMail(tipo, btn){
 // Si la OF tiene partes de otras personas, el resumen muestra las hojas y ubicar.
 function terminarPicking(){
   if(!sesionPicking) return;
+  // Editar un picking ya registrado: sus líneas ya están guardadas, no hay partes pendientes
+  if(sesionPicking.modoEdicion){ guardarEdicionPickingRegistrado(); return; }
   const sinConfirmar = lineasCopiadasPendientes();
   if(sinConfirmar){
     mostrarSheet(`
