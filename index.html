@@ -14574,7 +14574,8 @@ async function confirmarVolverAEnCurso(id){
   actualizarBadgePausados();
 }
 // ---- Tiempos de picking: se calculan a partir de los eventos (escaneo, pausa, reanudación, terminar) ----
-const HUECO_MIN = 15;   // minutos sin actividad que se marcan como hueco
+const HUECO_MIN = 3;    // minutos sin actividad que se cuentan como trabajo tras un escaneo sin pausa
+const FUERA_RANGO_MIN = 60; // pickings con más de esto de trabajo se cuentan aparte (fuera de rango)
 function calcularTiemposPicking(filas, rango){
   const ahora = Date.now();
   const ev = filas.filter(f => f.tipo === 'picking' && f.msg && f.t)
@@ -14664,22 +14665,26 @@ function calcularTiemposPicking(filas, rango){
     motivosTot[k] = motivosTot[k] || { min: 0, veces: 0 };
     motivosTot[k].min += p.motivos[k].min; motivosTot[k].veces += p.motivos[k].veces;
   }));
+  // Todos los pickings cuentan salvo los fuera de rango (muy largos): se muestran aparte
+  const promedio = arr => arr.length ? arr.reduce((a, x) => a + x, 0) / arr.length : 0;
+  const ordenar = arr => arr.slice().sort((x, y) => x - y);
+  const mediana = arr => { const o = ordenar(arr); return o.length ? o[Math.floor(o.length / 2)] : 0; };
+  const percentil = (arr, q) => { const o = ordenar(arr); return o.length ? o[Math.min(o.length - 1, Math.ceil(q * o.length) - 1)] : 0; };
+  const normales = picks.filter(p => p.trabajo <= FUERA_RANGO_MIN);
+  const trabajos = normales.map(p => p.trabajo);
   // Bloques por día: de la primera hora a la última de los pickings terminados ese día
   const porDia = {};
-  picks.forEach(p => { (porDia[p.dia] = porDia[p.dia] || []).push(p); });
+  normales.forEach(p => { (porDia[p.dia] = porDia[p.dia] || []).push(p); });
   const bloques = Object.keys(porDia).sort().map(d => {
     const ps = porDia[d];
     const ini = Math.min(...ps.map(p => p.inicio)), fin = Math.max(...ps.map(p => p.fin));
     return { dia: d, n: ps.length, trabajoMedio: ps.reduce((acc, p) => acc + p.trabajo, 0) / ps.length,
       inicio: ini, fin: fin, duracion: (fin - ini) / 60000 };
   });
-  // Todos los pickings cuentan: no hay normales ni atípicos
-  const promedio = arr => arr.length ? arr.reduce((a, x) => a + x, 0) / arr.length : 0;
-  const mediana = arr => { const o = arr.slice().sort((x, y) => x - y); return o.length ? o[Math.floor(o.length / 2)] : 0; };
   const esperas = picks.filter(p => p.espera != null).map(p => p.espera);
-  return { picks: picks, enCurso: enCurso,
-    media: promedio(picks.map(p => p.trabajo)), mediana: mediana(picks.map(p => p.trabajo)),
-    mediaTotal: promedio(picks.map(p => p.total)), mediaPausa: promedio(picks.map(p => p.pausa)),
+  return { picks: picks, enCurso: enCurso, fueraRango: picks.length - normales.length,
+    media: promedio(trabajos), mediana: mediana(trabajos), p90: percentil(trabajos, 0.9),
+    mediaTotal: promedio(normales.map(p => p.total)), mediaPausa: promedio(normales.map(p => p.pausa)),
     esperaMedia: esperas.length ? promedio(esperas) : null, esperaMediana: esperas.length ? mediana(esperas) : null,
     conEspera: esperas.length, sinUbicar: picks.length - esperas.length,
     bloques: bloques, motivos: motivosTot };
@@ -14687,7 +14692,7 @@ function calcularTiemposPicking(filas, rango){
 function abrirTiemposPicking(){
   const hoy = new Date().toISOString().slice(0, 10);
   mostrarSheet(`<h3>Tiempos de picking</h3>
-    <p class="hint" style="margin:0 0 8px;">Media de todos los pickings terminados en el periodo. Las esperas hasta ubicar se miden desde esta versión.</p>
+    <p class="hint" style="margin:0 0 8px;">Tiempo de trabajo típico (mediana) de los pickings terminados en el periodo. Los de más de 60 min se cuentan aparte. Las esperas hasta ubicar se miden desde esta versión.</p>
     <label>Desde</label><input type="date" id="infDesde" value="${hoy.slice(0,8)}01">
     <label>Hasta</label><input type="date" id="infHasta" value="${hoy}">
     <button class="btn btn-primary" onclick="verTiemposPicking('infResultado')">Ver</button>
@@ -14714,11 +14719,11 @@ function verTiemposPicking(contId){
     if(res.picks.length){
       html += `<div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px;">
         ${tarjetaInforme(res.picks.length, 'Pickings terminados', 'Todos los que se han acabado en el periodo', '#1F4E79')}
-        ${tarjetaInforme(minTxt(res.media), 'Trabajo medio', 'Media de todos los pickings: tiempo con alguien trabajando', '#2E7D5B')}
+        ${tarjetaInforme(minTxt(res.mediana), 'Trabajo típico', 'Mediana: la mitad de los pickings se hace en menos tiempo', '#2E7D5B')}
         ${tarjetaInforme(minTxt(res.mediaTotal), 'Escaneo a terminar', 'Media desde el primer escaneo hasta terminar, con pausas', '#1F4E79')}
         ${tarjetaInforme(res.esperaMedia == null ? '—' : minTxt(res.esperaMedia), 'Terminar a ubicar', res.conEspera ? 'Media de espera en ' + res.conEspera + ' OF' : 'Sin datos todavía: se mide desde esta versión', '#C77700')}
       </div>
-      ${nota('Mediana del trabajo: ' + minTxt(res.mediana) + ' · Pausa media: ' + minTxt(res.mediaPausa) + (res.sinUbicar ? ' · ' + res.sinUbicar + ' OF sin ubicar en menos de 24 h' : '') + '. Trabajo = tiempo con alguien trabajando el picking. Pausa = tiempo en que nadie lo trabaja.')}`;
+      ${nota('Trabajo medio: ' + minTxt(res.media) + ' · El 90% de los pickings se hace en ' + minTxt(res.p90) + ' o menos · Pausa media: ' + minTxt(res.mediaPausa) + (res.fueraRango ? ' · ' + res.fueraRango + ' picking' + (res.fueraRango === 1 ? '' : 's') + ' fuera de rango (más de 60 min de trabajo, no entran en las medias)' : '') + (res.sinUbicar ? ' · ' + res.sinUbicar + ' OF sin ubicar en menos de 24 h' : '') + '. Trabajo = tiempo con alguien trabajando el picking. Pausa = tiempo en que nadie lo trabaja.')}`;
       if(res.bloques.length){
         html += titulo('Trabajo por día') + nota('Cada barra es el tiempo medio que se trabaja un picking ese día.');
         html += barrasInforme(res.bloques.map(b => ({ etiqueta: escapeHtml(b.dia.slice(8) + '/' + b.dia.slice(5, 7)), valor: b.trabajoMedio, texto: Math.round(b.trabajoMedio) + ' min' })), '#1F4E79');
