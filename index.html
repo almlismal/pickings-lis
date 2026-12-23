@@ -535,7 +535,7 @@
 <body>
 
 <header>
-  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v17dic-1028</span></div>
+  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v23dic-1029</span></div>
   <div class="user" id="userChip" onclick="abrirCambioUsuario()">Identificarse</div>
 </header>
 <div id="bannerIceye" style="display:none; background:#B3261E; color:#fff; font-weight:700; text-align:center; padding:1px 6px; font-size:11px; line-height:1.2; letter-spacing:0.02em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"></div>
@@ -11316,6 +11316,9 @@ function construirPickingDesdeRow(row, entregas, historial, previo){
     // cálculo — aquí solo se guarda el enlace y cuántas líneas tenía.
     componentesPicking: (previo && previo.componentesPicking) || [],
     incidenciasPicking: (previo && previo.incidenciasPicking) || [],
+    // Incidencias que quedan en la OF registrada (columna Incidencias JSON de Pickings)
+    incidenciasRegistro: (function(){ try{ return JSON.parse(row['Incidencias JSON'] || '[]') || []; }catch(e){ return []; } })(),
+    componentesRegistro: (function(){ try{ return JSON.parse(row['Componentes JSON'] || '[]') || []; }catch(e){ return []; } })(),
     hojaPickingUrl: row['Hoja de picking URL'] || (previo ? previo.hojaPickingUrl : '') || '',
     cantidadLineasPicking: Number(row['Cantidad de lineas picking']) || 0,
     hojasEscaneadas: (function(){
@@ -17985,7 +17988,7 @@ function detalleHtml(p){
 
   const acciones = p.estado==='completado' ? '' : `
     <button class="btn btn-ok" onclick="entregar('completa')">Entrega completa</button>
-    <button class="btn btn-outline" onclick="elegirModoEscaneo('empezarBipadoParaPickingExistente', '${p.id}', 'abrirAmpliacion')" style="margin-top:8px;">Añadir algo más a este picking</button>
+    <button class="btn btn-outline" onclick="elegirModoEscaneo('empezarEdicionPickingRegistrado', '${p.id}', 'abrirAmpliacion')" style="margin-top:8px;">Editar picking</button>
   `;
 
   const gestionBtns = puedeGestionar(p)
@@ -18022,8 +18025,7 @@ function detalleHtml(p){
     ${parcialBanner}
     ${banner}
     ${entregasHtml}
-    ${incidenciasRegistroHtml(p)}
-     ${ampliacionesHtmlOf(p)}
+    ${ampliacionesHtmlOf(p)}
     ${historialAdminHtml(p)}
     ${acciones}
   `;
@@ -18053,8 +18055,7 @@ function deshechasHtmlOf(p){
 }
 // Incidencias de una OF ya registrada: se pueden quitar cuando el componente aparece
 function incidenciasDeRegistro(p){
-  if(Array.isArray(p.incidencias)) return p.incidencias;
-  try{ const v = p['Incidencias JSON']; return v ? (JSON.parse(v) || []) : []; }catch(e){ return []; }
+  return Array.isArray(p.incidenciasRegistro) ? p.incidenciasRegistro : [];
 }
 function incidenciasRegistroHtml(p){
   const lista = incidenciasDeRegistro(p);
@@ -18075,7 +18076,7 @@ async function encontradoEnRegistro(id, k){
   if(!inc) return;
   const r = await llamarBackend('quitarIncidenciaPicking', { id, of: p.of, incidencia: inc, motivo: 'Componente encontrado', quien: usuarioActual || '' }, 'qin_' + Date.now(), 60000).catch(() => null);
   if(!r || r.ok === false){ toast((r && r.error) || 'No se pudo guardar. Reintenta.'); return; }
-  p.incidencias = r.incidencias || lista.filter((_, j) => j !== k);
+  p.incidenciasRegistro = r.incidencias || lista.filter((_, j) => j !== k);
   toast('Incidencia quitada de la OF ' + p.of);
   if(ofEnDetalle === id) document.getElementById('detalleContenido').innerHTML = detalleHtml(p);
 }
@@ -18854,6 +18855,50 @@ function empezarBipadoParaPickingExistente(id, conPda){
   guardarBorradorBip('bip');
   if(conPda === true){ abrirPantallaPda(); return; }
   ir('realizar-bip');
+}
+
+// Editar un picking ya registrado: la misma pantalla de bipado, con sus líneas e incidencias
+// cargadas. Al guardar, se reemplazan (se pueden quitar, cambiar o añadir).
+function empezarEdicionPickingRegistrado(id, conPda){
+  const p = DB.find(x=>x.id===id);
+  if(!p){ toast('No se encontró esa OF'); return; }
+  if(p.estado === 'completado'){ toast('Esta OF ya está entregada: no se puede editar'); return; }
+  resetIncidenciasEnCurso();
+  cargarLotesRecordados();
+  borradorActivoId = null;
+  const copia = v => JSON.parse(JSON.stringify(Array.isArray(v) ? v : []));
+  sesionPicking = { of: p.of, proyecto: p.proyecto, subproyecto: p.subproyecto,
+    componentes: copia(p.componentesRegistro), incidencias: copia(p.incidenciasRegistro),
+    idExistente: id, modoEdicion: true };
+  document.getElementById('rpBipOf').textContent = p.of;
+  const campoManual = document.getElementById('rp_codigoManual');
+  if(campoManual) campoManual.value = '';
+  renderLineasBip();
+  guardarBorradorBip('bip');
+  if(conPda === true){ abrirPantallaPda(); return; }
+  ir('realizar-bip');
+}
+async function guardarEdicionPickingRegistrado(){
+  const s = sesionPicking;
+  if(!s || !s.modoEdicion) return;
+  const p = DB.find(x=>x.id===s.idExistente);
+  if(!p){ toast('No se encontró esa OF'); return; }
+  if(!s.componentes.length){ toast('Tiene que quedar al menos un componente'); return; }
+  const c0 = (p.componentesRegistro || []).length, i0 = (p.incidenciasRegistro || []).length;
+  const resumen = 'Líneas ' + c0 + ' → ' + s.componentes.length + ' · incidencias ' + i0 + ' → ' + s.incidencias.length;
+  const r = await llamarBackend('editarLineasPicking', { id: p.id, of: p.of, componentes: s.componentes, incidencias: s.incidencias, resumen, quien: usuarioActual || '' }, 'elp_' + Date.now(), 60000).catch(() => null);
+  if(!r || r.ok === false){ toast((r && r.error) || 'No se pudo guardar. Reintenta.'); return; }
+  p.componentesRegistro = s.componentes.slice();
+  p.incidenciasRegistro = s.incidencias.slice();
+  guardarDBLocal();
+  const comps = s.componentes.slice(), incs = s.incidencias.slice();
+  sesionPicking = null;
+  borrarBorradorBip();
+  toast('OF ' + p.of + ' actualizada');
+  // La hoja de picking se vuelve a generar con todas las líneas
+  encolarRegenHoja(p, '', false, null, { componentes: conDescripciones(comps), incidencias: conDescripciones(incs) });
+  procesarRegenHojas().catch(() => {});
+  abrirDetalle(p.id);
 }
 
 // Antes de escanear, pregunta con qué: móvil o PDA (la PDA solo para ti, de prueba).
@@ -19794,6 +19839,8 @@ function resumenPickingHtml(){
          <button class="btn btn-primary" onclick="terminarPickingDesdeResumen(this)">✓ Terminar el picking y generar la hoja</button>`
       : s.idRealizado
       ? `<button class="btn btn-primary" onclick="revisarAmpliacionRealizado()">✓ Revisar la hoja de la OF ${escapeHtml(s.of)} antes de guardar</button>`
+      : s.modoEdicion
+      ? `<button class="btn btn-primary" onclick="guardarEdicionPickingRegistrado()">✓ Guardar cambios de la OF ${escapeHtml(s.of)}</button>`
       : s.idExistente
       ? `<button class="btn btn-primary" onclick="preguntarComoActualizarHoja()">✓ ${(()=>{ const q = DB.find(x=>x.id===s.idExistente); return (q && !q.hojaPickingUrl && !(q.componentesPicking||[]).length) ? 'Generar la hoja de la OF ' : 'Añadir a la OF '; })()}${escapeHtml(s.of)}</button>`
       : `<button class="btn btn-primary" onclick="terminarPickingDesdeResumen(this)">✓ Terminar el picking y generar la hoja</button>`}
