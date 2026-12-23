@@ -535,7 +535,7 @@
 <body>
 
 <header>
-  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v17dic-1024</span></div>
+  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v17dic-1026</span></div>
   <div class="user" id="userChip" onclick="abrirCambioUsuario()">Identificarse</div>
 </header>
 <div id="bannerIceye" style="display:none; background:#B3261E; color:#fff; font-weight:700; text-align:center; padding:1px 6px; font-size:11px; line-height:1.2; letter-spacing:0.02em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"></div>
@@ -11224,7 +11224,10 @@ async function llamarBackend(accion, datos, opId, msLimite){
 }
 async function cargarDesdeSheet(){
   const res = await fetchConLimite(GAS_URL, {}, 25000);
-  return res.json();
+  const datos = await res.json();
+  // Tiempo que tardó el servidor (sin el móvil ni la red) para el diagnóstico
+  if(datos && typeof datos.tiempoServidorMs === 'number') registrarTiempo('servidor:get', datos.tiempoServidorMs, true);
+  return datos;
 }
 
 function formatFuera(obj){
