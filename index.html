@@ -535,7 +535,7 @@
 <body>
 
 <header>
-  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v23dic-1030</span></div>
+  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v23dic-1032</span></div>
   <div class="user" id="userChip" onclick="abrirCambioUsuario()">Identificarse</div>
 </header>
 <div id="bannerIceye" style="display:none; background:#B3261E; color:#fff; font-weight:700; text-align:center; padding:1px 6px; font-size:11px; line-height:1.2; letter-spacing:0.02em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"></div>
@@ -841,7 +841,7 @@
     <button class="btn btn-outline" onclick="abrirIncidencia()" style="margin-top:18px;">Registrar incidencia (falta / no se encuentra)</button>
     <button class="btn btn-outline solo-planificado" onclick="pausarPicking()">Pausar</button>
     <button class="btn btn-outline btn-parte" onclick="pickingParcial(this)">Guardar mi parte</button>
-    <button class="btn btn-primary" onclick="terminarPicking()">Terminar picking →</button>
+    <button class="btn btn-primary" onclick="terminarPicking(this)">Terminar picking →</button>
     <button class="btn btn-outline" id="btnPdaBip" onclick="abrirPantallaPda()" style="display:none; margin-top:18px;">Bipar con PDA</button>
   </section>
 
@@ -860,7 +860,7 @@
     <button class="btn btn-outline" id="pdaTecladoBtn" onclick="pdaTecladoAlternar()" style="margin-top:14px;">Escribir con teclado</button>
     <button class="btn btn-outline" id="btnVolverMovil" onclick="volverAMovil()" style="margin-top:14px;">Escanear con el móvil</button>
     <button class="btn btn-outline btn-parte" onclick="pickingParcial(this)">Guardar mi parte</button>
-    <button class="btn btn-primary" onclick="terminarPicking()">Terminar picking →</button>
+    <button class="btn btn-primary" onclick="terminarPicking(this)">Terminar picking →</button>
   </section>
 
   <section class="screen" id="screen-realizar-resumen">
@@ -12513,8 +12513,9 @@ function enviarInformeMail(tipo, btn){
 
 // Terminar picking: el picking no se continúa. Va al resumen y de ahí a registrar.
 // Si la OF tiene partes de otras personas, el resumen muestra las hojas y ubicar.
-function terminarPicking(){
+function terminarPicking(btnPulsado){
   if(!sesionPicking) return;
+  if(btnPulsado) window._btnTerminar = btnPulsado;
   // Editar un picking ya registrado: sus líneas ya están guardadas, no hay partes pendientes
   if(sesionPicking.modoEdicion){ guardarEdicionPickingRegistrado(); return; }
   const sinConfirmar = lineasCopiadasPendientes();
@@ -18715,14 +18716,33 @@ function terminarPickingDesdeResumen(btnPulsado){
     hechoPor: usuarioActual || 'Sin identificar', componentes: s.componentes, incidencias: s.incidencias || [] };
   guardarEnEsperaPickingRealizado(btnPulsado);
 }
+// Pantalla de espera mientras se guarda: se ve que la app está trabajando y no deja pulsar otra vez
+function mostrarGuardando(texto){
+  if(document.getElementById('guardandoOverlay')) return;
+  const d = document.createElement('div');
+  d.id = 'guardandoOverlay';
+  d.style.cssText = 'position:fixed; inset:0; background:rgba(15,23,32,0.55); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; z-index:9999; color:#fff; font-size:17px; font-weight:700;';
+  d.innerHTML = '<div style="width:46px; height:46px; border:5px solid rgba(255,255,255,0.35); border-top-color:#fff; border-radius:50%; animation:girarGuardando 0.9s linear infinite;"></div>'
+    + '<div>' + texto + '</div>'
+    + '<style>@keyframes girarGuardando{to{transform:rotate(360deg)}}</style>';
+  document.body.appendChild(d);
+}
+function ocultarGuardando(){
+  const d = document.getElementById('guardandoOverlay');
+  if(d) d.remove();
+}
+
 // «Terminar el picking»: guarda la hoja en espera. No registra la OF ni pregunta por la entrega.
 async function guardarEnEsperaPickingRealizado(btnPulsado){
   const datos = rpDocDatosActuales;
   if(!datos){ toast('No hay hoja que guardar'); return; }
   if(!usuarioActual){ abrirCambioUsuario(); toast('Primero identifícate'); return; }
   const id = 'rz_' + Date.now() + '_' + Math.random().toString(36).slice(2,7);
-  const btn = btnPulsado || document.getElementById('rpDocContinuarBtn');
+  const btn = btnPulsado || window._btnTerminar || document.getElementById('rpDocContinuarBtn');
+  window._btnTerminar = null;
   const textoBoton = btn ? btn.innerHTML : '';
+  marcarEsperando(btn, 'Guardando');
+  mostrarGuardando('Guardando el picking…');
   if(btn){ marcarEsperando(btn, 'Guardando la hoja'); }
   try{
     const res = await llamarBackend('guardarPickingRealizado', {
@@ -18742,6 +18762,7 @@ async function guardarEnEsperaPickingRealizado(btnPulsado){
   }catch(err){
     toast('No se pudo guardar la hoja: ' + (err && err.message ? err.message : 'error') + '. Reintenta; no se ha perdido nada.');
   } finally {
+    ocultarGuardando();
     if(btn){ btn.disabled = false; btn.innerHTML = textoBoton; }
   }
 }
@@ -18880,15 +18901,29 @@ function empezarEdicionPickingRegistrado(id, conPda){
   if(conPda === true){ abrirPantallaPda(); return; }
   ir('realizar-bip');
 }
+let guardandoEdicionPicking = false;
 async function guardarEdicionPickingRegistrado(){
   const s = sesionPicking;
-  if(!s || !s.modoEdicion) return;
+  if(!s || !s.modoEdicion || guardandoEdicionPicking) return;
+  const btnTerminar = window._btnTerminar || null;
+  window._btnTerminar = null;
+  const textoBtnTerminar = btnTerminar ? btnTerminar.innerHTML : '';
   const p = DB.find(x=>x.id===s.idExistente);
   if(!p){ toast('No se encontró esa OF'); return; }
   if(!s.componentes.length){ toast('Tiene que quedar al menos un componente'); return; }
   const c0 = (p.componentesRegistro || []).length, i0 = (p.incidenciasRegistro || []).length;
   const resumen = 'Líneas ' + c0 + ' → ' + s.componentes.length + ' · incidencias ' + i0 + ' → ' + s.incidencias.length;
-  const r = await llamarBackend('editarLineasPicking', { id: p.id, of: p.of, componentes: s.componentes, incidencias: s.incidencias, resumen, quien: usuarioActual || '' }, 'elp_' + Date.now(), 60000).catch(() => null);
+  guardandoEdicionPicking = true;
+  marcarEsperando(btnTerminar, 'Guardando');
+  mostrarGuardando('Guardando los cambios de la OF…');
+  let r = null;
+  try{
+    r = await llamarBackend('editarLineasPicking', { id: p.id, of: p.of, componentes: s.componentes, incidencias: s.incidencias, resumen, quien: usuarioActual || '' }, 'elp_' + Date.now(), 60000).catch(() => null);
+  } finally {
+    ocultarGuardando();
+    guardandoEdicionPicking = false;
+    if(btnTerminar){ btnTerminar.disabled = false; btnTerminar.innerHTML = textoBtnTerminar; }
+  }
   if(!r || r.ok === false){ toast((r && r.error) || 'No se pudo guardar. Reintenta.'); return; }
   p.componentesRegistro = s.componentes.slice();
   p.incidenciasRegistro = s.incidencias.slice();
