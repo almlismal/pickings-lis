@@ -535,7 +535,7 @@
 <body>
 
 <header>
-  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v17dic-1026</span></div>
+  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v17dic-1028</span></div>
   <div class="user" id="userChip" onclick="abrirCambioUsuario()">Identificarse</div>
 </header>
 <div id="bannerIceye" style="display:none; background:#B3261E; color:#fff; font-weight:700; text-align:center; padding:1px 6px; font-size:11px; line-height:1.2; letter-spacing:0.02em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"></div>
@@ -13832,7 +13832,10 @@ function actualizarBannerIceye(){
 let cabFotoPendiente = null;
 // La foto ya no se pide al terminar (es opcional; al entregar la app avisa si falta)
 function pedirFotoTrasTerminar(cab){
-  ir('realizar-inicio');
+  // Tras terminar se vuelve a ofrecer sacar la foto (sin obligarla)
+  if(!cab || !cab.of){ ir('realizar-inicio'); return; }
+  cabFotoPendiente = cab;
+  mostrarOpcionesFotoTrasTerminar();
 }
 function mostrarOpcionesFotoTrasTerminar(){
   const c = cabFotoPendiente || {};
@@ -18019,7 +18022,8 @@ function detalleHtml(p){
     ${parcialBanner}
     ${banner}
     ${entregasHtml}
-    ${ampliacionesHtmlOf(p)}
+    ${incidenciasRegistroHtml(p)}
+     ${ampliacionesHtmlOf(p)}
     ${historialAdminHtml(p)}
     ${acciones}
   `;
@@ -18046,6 +18050,34 @@ function deshechasHtmlOf(p){
       ${d.motivo ? `<br>"${d.motivo}"` : ''}
     </div>`).join('')}
   </div>`;
+}
+// Incidencias de una OF ya registrada: se pueden quitar cuando el componente aparece
+function incidenciasDeRegistro(p){
+  if(Array.isArray(p.incidencias)) return p.incidencias;
+  try{ const v = p['Incidencias JSON']; return v ? (JSON.parse(v) || []) : []; }catch(e){ return []; }
+}
+function incidenciasRegistroHtml(p){
+  const lista = incidenciasDeRegistro(p);
+  if(!lista.length) return '';
+  return `<div class="entrega-log">
+    <div style="font-size:12px;font-weight:700;color:var(--ink-soft);text-transform:uppercase;letter-spacing:0.04em;margin-bottom:4px;">Material faltante (${lista.length})</div>
+    ${lista.map((i,k)=>`<div class="item">
+      <b>${escapeHtml(i.codigo)}</b> · ${escapeHtml(i.motivo || 'Sin motivo')}
+      <div style="margin-top:6px;"><button class="btn btn-outline" onclick="encontradoEnRegistro('${escapeAtributo(p.id)}', ${k})">Se encontró</button></div>
+    </div>`).join('')}
+  </div>`;
+}
+async function encontradoEnRegistro(id, k){
+  const p = DB.find(x=>x.id===id);
+  if(!p) return;
+  const lista = incidenciasDeRegistro(p);
+  const inc = lista[k];
+  if(!inc) return;
+  const r = await llamarBackend('quitarIncidenciaPicking', { id, of: p.of, incidencia: inc, motivo: 'Componente encontrado', quien: usuarioActual || '' }, 'qin_' + Date.now(), 60000).catch(() => null);
+  if(!r || r.ok === false){ toast((r && r.error) || 'No se pudo guardar. Reintenta.'); return; }
+  p.incidencias = r.incidencias || lista.filter((_, j) => j !== k);
+  toast('Incidencia quitada de la OF ' + p.of);
+  if(ofEnDetalle === id) document.getElementById('detalleContenido').innerHTML = detalleHtml(p);
 }
 function ampliacionesHtmlOf(p){
   if(!p.ampliaciones || !p.ampliaciones.length) return '';
