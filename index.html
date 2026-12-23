@@ -535,7 +535,7 @@
 <body>
 
 <header>
-  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v17dic-1021</span></div>
+  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v17dic-1024</span></div>
   <div class="user" id="userChip" onclick="abrirCambioUsuario()">Identificarse</div>
 </header>
 <div id="bannerIceye" style="display:none; background:#B3261E; color:#fff; font-weight:700; text-align:center; padding:1px 6px; font-size:11px; line-height:1.2; letter-spacing:0.02em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"></div>
@@ -11142,6 +11142,16 @@ function registrarTiempoPicking(accion, motivo){
   }catch(e){}
   programarEnvioTiempos();
 }
+// Ubicar (registrar el picking): se guarda la hora por OF para medir cuánto tarda desde que se termina
+function registrarTiempoOF(of, accion){
+  try{
+    const lista = JSON.parse(localStorage.getItem(LS_TIEMPOS_PICKING) || '[]');
+    lista.push({ id: 'ev_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
+      t: new Date().toISOString(), of: String(of || ''), u: usuarioActual || '', a: accion, m: '' });
+    localStorage.setItem(LS_TIEMPOS_PICKING, JSON.stringify(lista.slice(-5000)));
+  }catch(e){}
+  programarEnvioTiempos();
+}
 function programarEnvioTiempos(){ clearTimeout(timerTiempos); timerTiempos = setTimeout(enviarTiemposPicking, 1500); }
 function enviarTiemposPicking(){
   if(enviandoTiempos || !usuarioActual || navigator.onLine === false) return;
@@ -12430,6 +12440,20 @@ function rangoInformeExtras(){
   if(desde > hasta){ toast('La fecha de inicio es posterior a la de fin'); return null; }
   return { desde: desde, hasta: hasta };
 }
+// Piezas comunes de los informes: cifra grande y barras horizontales
+function tarjetaInforme(cifra, etiqueta, ayuda, color){
+  return `<div style="flex:1 1 45%; border:1px solid #D5DCE4; border-top:4px solid ${color}; border-radius:12px; padding:10px; background:#fff;">
+    <div style="font-size:24px; font-weight:800; color:${color};">${cifra}</div>
+    <div style="font-size:13px; font-weight:700;">${etiqueta}</div>
+    <div style="font-size:12px; color:#5A6B7B; margin-top:2px;">${ayuda}</div></div>`;
+}
+function barrasInforme(filas, color){
+  const max = Math.max(1, ...filas.map(f => f.valor));
+  return filas.map(f => `<div style="display:flex; align-items:center; gap:8px; margin:8px 0; font-size:13px;">
+    <div style="flex:0 0 36%; min-width:0;">${f.etiqueta}</div>
+    <div style="flex:1; background:#EEF2F5; border-radius:6px; height:14px; overflow:hidden;"><div style="width:${Math.max(4, Math.round(f.valor / max * 100))}%; height:100%; background:${color};"></div></div>
+    <div style="flex:0 0 auto; font-weight:700; white-space:nowrap;">${f.texto}</div></div>`).join('');
+}
 function verInforme(tipo, contId){
   const c = INFORMES[tipo];
   const rango = rangoInformeExtras(); if(!rango) return;
@@ -12437,18 +12461,36 @@ function verInforme(tipo, contId){
     const cont = document.getElementById(contId || 'infResultado'); if(!cont) return;
     if(!r || r.ok === false){ cont.innerHTML = `<div class="obs-box">${escapeHtml((r && r.error) || 'No se pudo cargar el informe')}</div>`; return; }
     if(!(r.dias || []).length){ cont.innerHTML = `<div class="hint" style="margin-top:10px;">${c.vacio}</div>`; return; }
-    const filas = r.dias.map(x => `<tr><td>${escapeHtml(x.fecha)}</td><td style="text-align:right;">${x.ofs}</td><td style="text-align:right;">${x.lineas}</td></tr>`).join('');
-    const personas = (r.porPersona || []).map(x => `<tr><td>${escapeHtml(x.nombre)}</td><td style="text-align:right;">${x.ofs}</td><td style="text-align:right;">${x.lineas}</td></tr>`).join('');
-    cont.innerHTML = `<table style="width:100%; font-size:14px; margin-top:10px;">
-      <tr><th style="text-align:left;">Día</th><th style="text-align:right;">OF</th><th style="text-align:right;">Líneas</th></tr>
-      ${filas}
-      <tr><td><b>Total</b></td><td style="text-align:right;"><b>${r.total.ofs}</b></td><td style="text-align:right;"><b>${r.total.lineas}</b></td></tr>
-    </table>
-    <div class="hint" style="margin:14px 0 4px; font-weight:700; text-transform:uppercase; font-size:11px;">Total por persona</div>
-    <table style="width:100%; font-size:14px;">
-      <tr><th style="text-align:left;">Hecho por</th><th style="text-align:right;">OF</th><th style="text-align:right;">Líneas</th></tr>
-      ${personas}
-    </table>`;
+    const dias = r.dias, personas = r.porPersona || [], det = r.detalle || [], tot = r.total;
+    const pct = (x, t) => t ? Math.round(x / t * 100) : 0;
+    const dd = f => f.slice(8) + '/' + f.slice(5, 7);
+    const porProyecto = {};
+    det.forEach(x => { const k = x.proyecto || '—'; porProyecto[k] = porProyecto[k] || { ofs: 0, lineas: 0 }; porProyecto[k].ofs++; porProyecto[k].lineas += Number(x.lineas) || 0; });
+    const proyectos = Object.keys(porProyecto).sort((a, b) => porProyecto[b].lineas - porProyecto[a].lineas);
+    const sec = t => `<div class="inv-sec" style="margin-top:16px;">${t}</div>`;
+    const nota = t => `<div class="inv-nota">${t}</div>`;
+    const lineasPorOf = tot.ofs ? tot.lineas / tot.ofs : 0;
+    const ofPorDia = dias.length ? tot.ofs / dias.length : 0;
+    const filasDias = dias.map(x => `<tr><td>${escapeHtml(x.fecha)}</td><td style="text-align:right;">${x.ofs}</td><td style="text-align:right;">${x.lineas}</td></tr>`).join('');
+    cont.innerHTML = `
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px;">
+        ${tarjetaInforme(tot.ofs, 'OF', 'Pickings del periodo', '#1F4E79')}
+        ${tarjetaInforme(tot.lineas, 'Líneas', 'Componentes bipados en esos pickings', '#2E7D5B')}
+        ${tarjetaInforme(lineasPorOf.toFixed(1), 'Líneas por OF', 'Lo que tiene de media cada picking', '#5A6B7B')}
+        ${tarjetaInforme(ofPorDia.toFixed(1), 'OF por día', 'Media de los ' + dias.length + ' días con actividad', '#C77700')}
+      </div>
+      ${sec('Líneas por día')}
+      ${barrasInforme(dias.map(x => ({ etiqueta: dd(x.fecha), valor: x.lineas, texto: x.lineas + ' líneas · ' + x.ofs + ' OF' })), '#1F4E79')}
+      ${personas.length ? sec('Por persona') + nota('Cada línea cuenta para quien la bipó.') +
+        barrasInforme(personas.map(x => ({ etiqueta: escapeHtml(x.nombre), valor: x.lineas, texto: x.lineas + ' líneas · ' + x.ofs + ' OF · ' + pct(x.lineas, tot.lineas) + '%' })), '#2E7D5B') : ''}
+      ${proyectos.length ? sec('Por proyecto') +
+        barrasInforme(proyectos.map(k => ({ etiqueta: escapeHtml(k), valor: porProyecto[k].lineas, texto: porProyecto[k].lineas + ' líneas · ' + porProyecto[k].ofs + ' OF' })), '#5A6B7B') : ''}
+      ${sec('Detalle por día')}
+      <table style="width:100%; font-size:14px;">
+        <tr><th style="text-align:left;">Día</th><th style="text-align:right;">OF</th><th style="text-align:right;">Líneas</th></tr>
+        ${filasDias}
+        <tr><td><b>Total</b></td><td style="text-align:right;"><b>${tot.ofs}</b></td><td style="text-align:right;"><b>${tot.lineas}</b></td></tr>
+      </table>`;
   });
 }
 function enviarInformeMail(tipo, btn){
@@ -14528,7 +14570,11 @@ function calcularTiemposPicking(filas, rango){
     .filter(e => !isNaN(e.t)).sort((x, y) => x.t - y.t);
   // Agrupa por OF: el "terminar" de la OF cierra su picking; lo que queda abierto está en curso
   const abiertos = {}, terminados = [];
+  // "Ubicar" no abre ni cierra picking: solo marca cuándo se registró la OF
+  const ubicadoEn = {};
+  ev.forEach(e => { if(e.a === 'ubicar'){ (ubicadoEn[e.of] = ubicadoEn[e.of] || []).push(e.t); } });
   ev.forEach(e => {
+    if(e.a === 'ubicar') return;
     let p = abiertos[e.of];
     if(!p){ p = abiertos[e.of] = { of: e.of, eventos: [] }; }
     p.eventos.push(e);
@@ -14587,10 +14633,14 @@ function calcularTiemposPicking(filas, rango){
     return { inicio: ini, fin: fin, total: total, trabajo: trabajoMin, pausa: Math.max(0, total - trabajoMin),
       suma: suma, huecos: huecos, personas: personas, dosPersonas: personas.length > 1, motivos: motivos };
   }
+  const UN_DIA = 24 * 60 * 60000;
   const picks = terminados.map(p => {
     const fin = p.eventos[p.eventos.length - 1].t;
     const m = medir(p.eventos, fin);
-    return Object.assign({ of: p.of, dia: new Date(m.inicio).toLocaleDateString('sv-SE') }, m);
+    // Espera hasta ubicar: primer "ubicar" de esa OF después de terminar, si llega en menos de 24 h
+    const despues = (ubicadoEn[p.of] || []).filter(t => t >= fin && t - fin <= UN_DIA);
+    const espera = despues.length ? (Math.min(...despues) - fin) / 60000 : null;
+    return Object.assign({ of: p.of, dia: new Date(m.inicio).toLocaleDateString('sv-SE'), espera: espera }, m);
   }).filter(p => !rango || (p.dia >= rango.desde && p.dia <= rango.hasta));
   const enCurso = Object.values(abiertos).map(p => {
     const m = medir(p.eventos, null);
@@ -14611,20 +14661,21 @@ function calcularTiemposPicking(filas, rango){
     return { dia: d, n: ps.length, trabajoMedio: ps.reduce((acc, p) => acc + p.trabajo, 0) / ps.length,
       inicio: ini, fin: fin, duracion: (fin - ini) / 60000 };
   });
-  if(!picks.length) return { picks: [], enCurso: enCurso, normales: 0, media: 0, atipicos: [], umbral: 0, bloques: [], motivos: motivosTot };
-  const orden2 = picks.map(p => p.trabajo).sort((x, y) => x - y);
-  const mediana = orden2[Math.floor(orden2.length / 2)];
-  const umbral = Math.max(2 * mediana, 1);
-  const normales = picks.filter(p => p.trabajo <= umbral);
-  const media = normales.length ? normales.reduce((acc, p) => acc + p.trabajo, 0) / normales.length : 0;
-  return { picks: picks, enCurso: enCurso, normales: normales.length, media: media,
-    atipicos: picks.filter(p => p.trabajo > umbral).sort((x, y) => y.trabajo - x.trabajo), umbral: umbral,
+  // Todos los pickings cuentan: no hay normales ni atípicos
+  const promedio = arr => arr.length ? arr.reduce((a, x) => a + x, 0) / arr.length : 0;
+  const mediana = arr => { const o = arr.slice().sort((x, y) => x - y); return o.length ? o[Math.floor(o.length / 2)] : 0; };
+  const esperas = picks.filter(p => p.espera != null).map(p => p.espera);
+  return { picks: picks, enCurso: enCurso,
+    media: promedio(picks.map(p => p.trabajo)), mediana: mediana(picks.map(p => p.trabajo)),
+    mediaTotal: promedio(picks.map(p => p.total)), mediaPausa: promedio(picks.map(p => p.pausa)),
+    esperaMedia: esperas.length ? promedio(esperas) : null, esperaMediana: esperas.length ? mediana(esperas) : null,
+    conEspera: esperas.length, sinUbicar: picks.length - esperas.length,
     bloques: bloques, motivos: motivosTot };
 }
 function abrirTiemposPicking(){
   const hoy = new Date().toISOString().slice(0, 10);
   mostrarSheet(`<h3>Tiempos de picking</h3>
-    <p class="hint" style="margin:0 0 8px;">Media de los pickings normales. Un picking es atípico si dura más del doble de la mediana del periodo.</p>
+    <p class="hint" style="margin:0 0 8px;">Media de todos los pickings terminados en el periodo. Las esperas hasta ubicar se miden desde esta versión.</p>
     <label>Desde</label><input type="date" id="infDesde" value="${hoy.slice(0,8)}01">
     <label>Hasta</label><input type="date" id="infHasta" value="${hoy}">
     <button class="btn btn-primary" onclick="verTiemposPicking('infResultado')">Ver</button>
@@ -14642,19 +14693,7 @@ function verTiemposPicking(contId){
     const hora = ms => new Date(ms).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
     const titulo = t => `<div class="inv-sec" style="margin-top:16px;">${t}</div>`;
     const nota = t => `<div class="inv-nota">${t}</div>`;
-    // Tarjeta con una cifra grande y una frase que dice qué es
-    const tarjeta = (cifra, etiqueta, ayuda, color) => `<div style="flex:1 1 45%; border:1px solid #D5DCE4; border-top:4px solid ${color}; border-radius:12px; padding:10px; background:#fff;">
-      <div style="font-size:24px; font-weight:800; color:${color};">${cifra}</div>
-      <div style="font-size:13px; font-weight:700;">${etiqueta}</div>
-      <div style="font-size:12px; color:#5A6B7B; margin-top:2px;">${ayuda}</div></div>`;
-    // Barras horizontales: la cifra más alta llena la barra
-    const barras = (filas, color) => {
-      const max = Math.max(1, ...filas.map(f => f.valor));
-      return filas.map(f => `<div style="display:flex; align-items:center; gap:8px; margin:8px 0; font-size:13px;">
-        <div style="flex:0 0 36%; min-width:0;">${f.etiqueta}</div>
-        <div style="flex:1; background:#EEF2F5; border-radius:6px; height:14px; overflow:hidden;"><div style="width:${Math.max(4, Math.round(f.valor / max * 100))}%; height:100%; background:${color};"></div></div>
-        <div style="flex:0 0 auto; font-weight:700; white-space:nowrap;">${f.texto}</div></div>`).join('');
-    };
+    const minTxt = m => Math.round(m) + ' min';
     if(!res.picks.length && !res.enCurso.length){
       c.innerHTML = '<div class="empty">No hay pickings en ese rango.</div>';
       return;
@@ -14662,28 +14701,20 @@ function verTiemposPicking(contId){
     let html = '';
     if(res.picks.length){
       html += `<div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px;">
-        ${tarjeta(res.picks.length, 'Pickings terminados', 'Todos los que se han acabado en el periodo', '#1F4E79')}
-        ${tarjeta(Math.round(res.media) + ' min', 'Tiempo medio', 'Lo que se trabaja de media un picking normal', '#2E7D5B')}
-        ${tarjeta(res.atipicos.length, 'Atípicos', 'Tardaron más del doble de lo normal', '#B33A3A')}
-        ${tarjeta(res.normales, 'Normales', 'Los que cuentan para la media', '#5A6B7B')}
+        ${tarjetaInforme(res.picks.length, 'Pickings terminados', 'Todos los que se han acabado en el periodo', '#1F4E79')}
+        ${tarjetaInforme(minTxt(res.media), 'Trabajo medio', 'Media de todos los pickings: tiempo con alguien trabajando', '#2E7D5B')}
+        ${tarjetaInforme(minTxt(res.mediaTotal), 'Escaneo a terminar', 'Media desde el primer escaneo hasta terminar, con pausas', '#1F4E79')}
+        ${tarjetaInforme(res.esperaMedia == null ? '—' : minTxt(res.esperaMedia), 'Terminar a ubicar', res.conEspera ? 'Media de espera en ' + res.conEspera + ' OF' : 'Sin datos todavía: se mide desde esta versión', '#C77700')}
       </div>
-      ${nota('Trabajo = tiempo con alguien trabajando el picking. Pausa = tiempo en que nadie lo trabaja.')}`;
+      ${nota('Mediana del trabajo: ' + minTxt(res.mediana) + ' · Pausa media: ' + minTxt(res.mediaPausa) + (res.sinUbicar ? ' · ' + res.sinUbicar + ' OF sin ubicar en menos de 24 h' : '') + '. Trabajo = tiempo con alguien trabajando el picking. Pausa = tiempo en que nadie lo trabaja.')}`;
       if(res.bloques.length){
         html += titulo('Trabajo por día') + nota('Cada barra es el tiempo medio que se trabaja un picking ese día.');
-        html += barras(res.bloques.map(b => ({ etiqueta: escapeHtml(b.dia.slice(8) + '/' + b.dia.slice(5, 7)), valor: b.trabajoMedio, texto: Math.round(b.trabajoMedio) + ' min' })), '#1F4E79');
+        html += barrasInforme(res.bloques.map(b => ({ etiqueta: escapeHtml(b.dia.slice(8) + '/' + b.dia.slice(5, 7)), valor: b.trabajoMedio, texto: Math.round(b.trabajoMedio) + ' min' })), '#1F4E79');
       }
       const motivosOrden = Object.keys(res.motivos).sort((x, y) => res.motivos[y].min - res.motivos[x].min);
       if(motivosOrden.length){
         html += titulo('Por qué se para') + nota('Minutos que el picking estuvo parado, según el motivo de la pausa.');
-        html += barras(motivosOrden.map(k => ({ etiqueta: escapeHtml(k), valor: res.motivos[k].min, texto: Math.round(res.motivos[k].min) + ' min · ' + res.motivos[k].veces + ' vez' + (res.motivos[k].veces === 1 ? '' : 'es') })), '#C77700');
-      }
-      if(res.atipicos.length){
-        html += titulo('Pickings atípicos') + nota('Tardaron más de ' + Math.round(res.umbral) + ' min trabajando. Conviene mirar qué pasó.');
-        html += res.atipicos.map(p => `<div class="ticket" style="padding:10px 12px; margin-top:6px;">
-          <div class="ticket-top"><span class="ticket-of">OF ${escapeHtml(p.of)}</span><span class="ticket-date">${escapeHtml(p.dia)}</span></div>
-          <div class="ticket-proj">${escapeHtml(p.personas.join(', ') || '—')}${p.dosPersonas ? ' · 2 personas' : ''}</div>
-          <div class="ticket-proj" style="font-size:14px;"><b>${Math.round(p.trabajo)} min trabajando</b> · ${Math.round(p.total - p.trabajo)} min parado</div>
-        </div>`).join('');
+        html += barrasInforme(motivosOrden.map(k => ({ etiqueta: escapeHtml(k), valor: res.motivos[k].min, texto: Math.round(res.motivos[k].min) + ' min · ' + res.motivos[k].veces + ' vez' + (res.motivos[k].veces === 1 ? '' : 'es') })), '#C77700');
       }
     }
     if(res.enCurso.length){
@@ -17127,7 +17158,6 @@ function mostrarConfirmacionRegistro(datos, verificada, sinComprobar){
   segundaModo = 'registro'; segundaElegida = datos.segundaPersona || '';
   mostrarSheet(`
     <h3>Confirmar registro</h3>
-    <div class="attn-banner" style="margin:0 0 10px;"><span class="dot">!</span><span><b>Atento antes de confirmar</b> — revisa bien que todos los datos estén correctos.</span></div>
     <div style="text-align:center; margin:14px 0 10px;">
       <div style="font-size:12px; color:var(--ink-soft); text-transform:uppercase; letter-spacing:0.06em;">OF</div>
       <div style="font-family:var(--mono); font-size:40px; font-weight:700; letter-spacing:1px; line-height:1.1; margin-top:4px; word-break:break-all;">${datos.of}</div>
@@ -17440,6 +17470,7 @@ async function ejecutarCrearPicking(datos, continuarMismoProy){
   DB.unshift(optimista);
   guardarDBLocal();
   borrarBorradorBip(datos.of); // ya está a salvo (guardado local + en cola de envío), se puede olvidar el borrador
+  registrarTiempoOF(datos.of, 'ubicar');
   toast('Picking registrado');
   if(alTerminarRegistroCallback){
     const cb = alTerminarRegistroCallback;
@@ -20199,9 +20230,18 @@ function inicialesLis(nombre){
 function generarHojaPickingHtml(datos){
   // Como sale la hoja guardada: orden por PN carácter a carácter
   const ordenados = (datos.componentes || []).slice().sort((a,b)=>{ const x = String(a.codigo||''), y = String(b.codigo||''); return x < y ? -1 : (x > y ? 1 : 0); });   // carácter a carácter, como SAP
-  const filas = ordenados.map(c=>`
-    <tr><td>${escapeHtml(c.codigo)}</td><td>${escapeHtml(descripcionCatalogoTexto(c.codigo))}</td><td>${escapeHtml(c.lote||'N/A')}</td><td>${c.cantidad}</td></tr>
-  `).join('') || `<tr><td colspan="4" style="text-align:center; color:#888; font-weight:400;">Sin componentes bipados</td></tr>`;
+  const filas = ordenados.map(c=>{
+    // La observación de la línea siempre sale; si la hay, la descripción se acorta para hacerle sitio
+    const obsLinea = String(c.obs || '').trim();
+    let desc = String(descripcionCatalogoTexto(c.codigo) || '');
+    if(obsLinea && desc.length > 45) desc = desc.slice(0, 44) + '…';
+    const celdaDesc = obsLinea
+      ? `${escapeHtml(desc)}<div style="margin-top:2px; font-weight:700;">&gt;&gt; ${escapeHtml(obsLinea)}</div>`
+      : escapeHtml(desc);
+    return `
+    <tr><td>${escapeHtml(c.codigo)}</td><td>${celdaDesc}</td><td>${escapeHtml(c.lote||'N/A')}</td><td>${c.cantidad}</td></tr>
+  `;
+  }).join('') || `<tr><td colspan="4" style="text-align:center; color:#888; font-weight:400;">Sin componentes bipados</td></tr>`;
   const faltante = datos.incidencias.map(i=> `${escapeHtml(i.codigo)}${i.motivo ? ' ('+escapeHtml(i.motivo)+')' : ''}`).join(' · ');
   const hoy = fechaCorta(new Date().toISOString());
   return `
