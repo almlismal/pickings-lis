@@ -535,7 +535,7 @@
 <body>
 
 <header>
-  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v29dic-1037</span></div>
+  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v29dic-1038</span></div>
   <div class="user" id="userChip" onclick="abrirCambioUsuario()">Identificarse</div>
 </header>
 <div id="bannerIceye" style="display:none; background:#B3261E; color:#fff; font-weight:700; text-align:center; padding:1px 6px; font-size:11px; line-height:1.2; letter-spacing:0.02em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"></div>
@@ -849,6 +849,7 @@
 
     <button class="btn btn-outline" onclick="abrirIncidencia()" style="margin-top:18px;">Registrar incidencia (falta / no se encuentra)</button>
     <button class="btn btn-outline solo-planificado" onclick="pausarPicking()">Pausar</button>
+    <button class="btn btn-outline" onclick="sacarFotoDeMiParte()">Sacar foto</button>
     <button class="btn btn-outline btn-parte" onclick="pickingParcial(this)">Guardar mi parte</button>
     <button class="btn btn-primary" onclick="terminarPicking(this)">Terminar picking →</button>
     <button class="btn btn-outline" id="btnPdaBip" onclick="abrirPantallaPda()" style="display:none; margin-top:18px;">Bipar con PDA</button>
@@ -868,6 +869,7 @@
     <button class="btn btn-outline" onclick="abrirIncidencia()" style="margin-top:14px;">Registrar incidencia (falta / no se encuentra)</button>
     <button class="btn btn-outline" id="pdaTecladoBtn" onclick="pdaTecladoAlternar()" style="margin-top:14px;">Escribir con teclado</button>
     <button class="btn btn-outline" id="btnVolverMovil" onclick="volverAMovil()" style="margin-top:14px;">Escanear con el móvil</button>
+    <button class="btn btn-outline" onclick="sacarFotoDeMiParte()">Sacar foto</button>
     <button class="btn btn-outline btn-parte" onclick="pickingParcial(this)">Guardar mi parte</button>
     <button class="btn btn-primary" onclick="terminarPicking(this)">Terminar picking →</button>
   </section>
@@ -12600,6 +12602,12 @@ function verHojaDePersona(nombre){
 
 // Picking parcial: guarda mi parte y suelta el picking para quien lo siga.
 // La hoja parcial se saca luego desde la tarjeta del picking en "Pickings en curso".
+// Foto desde el picking abierto: se sube a la OF (las fotos de las dos partes quedan juntas en «Fotos de la OF»)
+function sacarFotoDeMiParte(){
+  if(!sesionPicking || !sesionPicking.of){ toast('Abre primero el picking'); return; }
+  if(!usuarioActual){ abrirCambioUsuario(); toast('Identifícate primero'); return; }
+  abrirCamaraFotos(sesionPicking.of, sesionPicking.proyecto || '', sesionPicking.subproyecto || '', '', null);
+}
 function pickingParcial(btnPulsado){
   if(!btnPulsado){ pickingParcialAhora(); return; }
   const textoBoton = btnPulsado.innerHTML;
