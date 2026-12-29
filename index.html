@@ -535,7 +535,7 @@
 <body>
 
 <header>
-  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v23dic-1032</span></div>
+  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v29dic-1034</span></div>
   <div class="user" id="userChip" onclick="abrirCambioUsuario()">Identificarse</div>
 </header>
 <div id="bannerIceye" style="display:none; background:#B3261E; color:#fff; font-weight:700; text-align:center; padding:1px 6px; font-size:11px; line-height:1.2; letter-spacing:0.02em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"></div>
@@ -822,7 +822,7 @@
     <div class="row2" style="margin-top:14px; align-items:flex-end;">
       <div style="flex:2;">
         <label style="margin-top:0;">O escribe el código a mano</label>
-        <input type="text" class="mono" id="rp_codigoManual" placeholder="Ej. SPC-MC-6370" oninput="sugerirCodigoManual()" autocomplete="off">
+        <input spellcheck="false" type="text" class="mono" id="rp_codigoManual" placeholder="Ej. SPC-MC-6370" oninput="sugerirCodigoManual()" autocomplete="off">
       </div>
       <div style="flex:1;">
         <button class="btn btn-outline" style="margin-top:0;" onclick="anadirCodigoManual()">Añadir</button>
@@ -12106,7 +12106,7 @@ function pintarPickingExtraAdmin(){
     </div>
     <div style="max-height:34vh; overflow:auto;">${filas}</div>
     <label>Añadir línea</label>
-    <input type="text" id="extraAdminCodigo" placeholder="Código, ej. SPC-MC-6370" oninput="sugerirCodigoExtraAdmin()" autocomplete="off">
+    <input spellcheck="false" type="text" id="extraAdminCodigo" placeholder="Código, ej. SPC-MC-6370" oninput="sugerirCodigoExtraAdmin()" autocomplete="off">
     <div id="extraAdminSugerencias" style="max-height:24vh; overflow:auto;"></div>
     <div style="display:flex; gap:8px; align-items:center; margin-top:6px;">
       <input type="number" id="extraAdminCantidad" min="0" step="any" placeholder="Cantidad" style="width:120px;">
@@ -12354,7 +12354,7 @@ function ubicarExtraPendiente(id){
   mostrarSheet(`
     <h3>Cambiar ubicación</h3>
     <p style="font-size:14px; color:var(--ink-soft); margin:0 0 10px;">OF ${escapeHtml(p.of)}. Por defecto está en Soporte.</p>
-    <input type="text" id="extraUbicacionNueva" value="${escapeAtributo(String(p.ubicacion || '').trim() || 'Soporte')}" style="font-size:18px;">
+    <input spellcheck="false" type="text" id="extraUbicacionNueva" value="${escapeAtributo(String(p.ubicacion || '').trim() || 'Soporte')}" style="font-size:18px;">
     <button class="btn btn-primary" onclick="guardarUbicacionExtra('${escapeAtributo(id)}', (document.getElementById('extraUbicacionNueva').value || '').trim() || 'Soporte', '')">Guardar ubicación</button>
     <button class="btn btn-outline" onclick="abrirDetalleExtra('${escapeAtributo(id)}')">Volver</button>`);
 }
@@ -14800,7 +14800,7 @@ function confirmarReiniciarLotes(){
   mostrarSheet(`<h3>Lotes recordados</h3>
     <p style="font-size:14px; margin:0 0 12px;">Los lotes que se usan para cada PN se recuerdan en este móvil para ofrecerlos al bipear. Aquí puedes borrarlos cuando queden obsoletos. No cambia ninguna OF ni ninguna hoja ya hecha, y solo afecta a este móvil.</p>
     <label>PN concreto</label>
-    <input type="text" class="mono" id="reinicioPN" placeholder="Ej. SPC-MC-560" autocomplete="off" autocapitalize="characters">
+    <input spellcheck="false" type="text" class="mono" id="reinicioPN" placeholder="Ej. SPC-MC-560" autocomplete="off" autocapitalize="characters">
     <button class="btn btn-primary" onclick="reiniciarLotesPN()">Reiniciar los lotes de este PN</button>
     <button class="btn btn-outline" style="color:#B33A3A; border-color:#B33A3A;" onclick="reiniciarLotesTodos()">Reiniciar todos los lotes</button>
     <button class="btn btn-ghost" onclick="cerrarSheet()">Cancelar</button>`);
@@ -15399,7 +15399,7 @@ function abrirSelectorUbicacion(cfg){
       <div style="margin-bottom:10px;">${sugs.map(x=>`<button type="button" class="btn btn-primary" style="margin:0 6px 6px 0; width:auto; padding:9px 14px;" onclick="elegirUbicacionSelector('${escapeAtributo(x.valor)}')">${escapeHtml(x.valor)} · ${x.n} OF</button>`).join('')}</div>` : ''}
     ${rec ? `<button type="button" class="rec-linea rec-boton" onclick="elegirUbicacionSelector('${rec.codigo}')">⭐ <b>Sugerido: ${rec.codigo}</b><span>${escapeHtml(rec.motivo)}</span><em>Toca para poner aquí</em></button>` : (cfg.item==='Cajas' ? `<div class="rec-linea sin">No hay un sitio claro para ${Number(cfg.cajas)||1} caja${(Number(cfg.cajas)||1)===1?'':'s'} juntas: elige tú.</div>` : '')}
     <div style="display:flex; gap:8px; align-items:stretch; margin-bottom:6px;">
-      <input type="text" id="atajoHueco" placeholder="Escribe ej. 2c" autocomplete="off" style="flex:1; min-width:0; margin:0;" onkeydown="if(event.key==='Enter'){ aplicarAtajoHueco(); event.preventDefault(); }">
+      <input spellcheck="false" type="text" id="atajoHueco" placeholder="Escribe ej. 2c" autocomplete="off" style="flex:1; min-width:0; margin:0;" onkeydown="if(event.key==='Enter'){ aplicarAtajoHueco(); event.preventDefault(); }">
       <button type="button" class="btn btn-outline" style="margin:0; width:auto; padding:0 16px;" onclick="aplicarAtajoHueco()">Poner</button>
     </div>
     <div id="avisoAtajoHueco" class="hint" style="color:#B33A3A; margin:0;"></div>
@@ -15410,7 +15410,7 @@ function abrirSelectorUbicacion(cfg){
     ${libre ? `<button type="button" class="btn btn-outline" style="margin-top:10px;" onclick="mostrarOtraUbicacion()">Otra ubicación…</button>` : ''}
     ${libre ? `<div id="bloqueOtraUbic" style="display:none; margin-top:8px;">
       <div style="display:flex; gap:8px; align-items:stretch;">
-        <input type="text" id="otraUbic" placeholder="Ej. Z0102A" autocomplete="off" maxlength="40" style="flex:1; min-width:0; margin:0;" onkeydown="if(event.key==='Enter'){ aplicarOtraUbicacion(); event.preventDefault(); }" oninput="avisoOtraUbicacion(''); pintarSugerenciasOtra();">
+        <input spellcheck="false" type="text" id="otraUbic" placeholder="Ej. Z0102A" autocomplete="off" maxlength="40" style="flex:1; min-width:0; margin:0;" onkeydown="if(event.key==='Enter'){ aplicarOtraUbicacion(); event.preventDefault(); }" oninput="avisoOtraUbicacion(''); pintarSugerenciasOtra();">
         <button type="button" class="btn btn-primary" style="margin:0; width:auto; padding:0 16px;" onclick="aplicarOtraUbicacion()">Poner</button>
       </div>
       <div id="sugOtraUbic" style="margin-top:2px;"></div>
@@ -19324,11 +19324,35 @@ function campoSnObsHtml(sn, obs){
   return `<label>Número de serie (S/N) <span class="hint" style="display:inline; margin:0;">opcional</span></label>
     <input type="text" class="mono" id="lineaSN" value="${escapeAtributo(sn||'')}" placeholder="Si lleva" autocomplete="off" autocapitalize="characters">
     <label>Observaciones <span class="hint" style="display:inline; margin:0;">opcional, 30 caracteres</span></label>
-    <input type="text" id="lineaObs" value="${escapeAtributo(obs||'')}" maxlength="30" placeholder="Opcional" autocomplete="off">`;
+    <input type="text" id="lineaObs" value="${escapeAtributo(obs||'')}" maxlength="30" placeholder="Opcional" autocomplete="off">
+    <div id="obsGlobos" class="ubic-grid" style="margin-top:6px;">${globosObservacionesHtml()}</div>`;
+}
+// Observaciones usadas antes: se guardan en este móvil y se ofrecen como globos para no escribirlas otra vez
+const LS_OBSERVACIONES_LINEA = 'pickings_lis_observaciones_linea';
+function cargarObservacionesGuardadas(){
+  try{ const v = JSON.parse(localStorage.getItem(LS_OBSERVACIONES_LINEA)); return Array.isArray(v) ? v : []; }catch(e){ return []; }
+}
+function recordarObservacion(obs){
+  if(!obs) return;
+  try{
+    const lista = cargarObservacionesGuardadas().filter(x => x !== obs);
+    lista.unshift(obs);
+    localStorage.setItem(LS_OBSERVACIONES_LINEA, JSON.stringify(lista.slice(0, 40)));
+  }catch(e){}
+}
+function globosObservacionesHtml(){
+  return cargarObservacionesGuardadas().map((o, k) =>
+    `<div class="loc-chip" onclick="elegirObservacionGuardada(${k})">${escapeHtml(o)}</div>`).join('');
+}
+function elegirObservacionGuardada(k){
+  const o = cargarObservacionesGuardadas()[k];
+  const campo = document.getElementById('lineaObs');
+  if(o && campo){ campo.value = o; campo.focus(); }
 }
 function leerSnObs(){
   const sn = String((document.getElementById('lineaSN') || {}).value || '').trim().toUpperCase().slice(0, 40);
   const obs = String((document.getElementById('lineaObs') || {}).value || '').trim().slice(0, 30);
+  recordarObservacion(obs);
   return { sn, obs };
 }
 function confirmarLineaBip(){
@@ -19566,7 +19590,7 @@ function abrirIncidencia(codigoPrellenado){
     <h3>Registrar incidencia</h3>
     <label>Códigos (PN)</label>
     <div class="row2">
-      <div><input type="text" class="mono" id="incidenciaCodigo" placeholder="Ej. SPC-MC-6370" value="${escapeAtributo(codigoPrellenado||'')}" oninput="sugerirCodigoIncidencia()" autocomplete="off"></div>
+      <div><input spellcheck="false" type="text" class="mono" id="incidenciaCodigo" placeholder="Ej. SPC-MC-6370" value="${escapeAtributo(codigoPrellenado||'')}" oninput="sugerirCodigoIncidencia()" autocomplete="off"></div>
       <div style="flex:0 0 auto;"><button class="btn btn-outline" style="margin-top:0; width:auto; padding:12px 14px;" onclick="biparCodigoIncidencia()">Escanear</button></div>
     </div>
     <div id="incidenciaDescripcion" class="hint" style="margin:4px 0 0; font-size:13px;"></div>
