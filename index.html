@@ -530,12 +530,17 @@
 /* Aviso de cosas fuera de la caja: el borde cambia de color */
 .aviso-caja{ border:6px solid #D62828; border-radius:14px; padding:14px; background:#fff; animation: avisoCajaBorde 0.9s steps(2,end) infinite; }
 @keyframes avisoCajaBorde{ 0%{border-color:#D62828;} 50%{border-color:#F4A300;} 100%{border-color:#D62828;} }
+  .inf-sec{ margin:10px 0 2px; }
+  .inf-sec>summary{ cursor:pointer; list-style:none; font-weight:700; text-transform:uppercase; font-size:11px; letter-spacing:.04em; color:var(--ink-soft); padding:8px 0; }
+  .inf-sec>summary::-webkit-details-marker{ display:none; }
+  .inf-sec>summary::before{ content:'▸ '; }
+  .inf-sec[open]>summary::before{ content:'▾ '; }
 </style>
 </head>
 <body>
 
 <header>
-  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v29dic-1951</span></div>
+  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v29dic-1953</span></div>
   <div class="user" id="userChip" onclick="abrirCambioUsuario()">Identificarse</div>
 </header>
 <div id="bannerIceye" style="display:none; background:#B3261E; color:#fff; font-weight:700; text-align:center; padding:1px 6px; font-size:11px; line-height:1.2; letter-spacing:0.02em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"></div>
@@ -12424,6 +12429,10 @@ function extraFirmaPendienteGuardar(btn){
 
 // ---- Informe de pickings extra (María / administración) ----
 // ---- Informes de pickings extra y planificados: misma pantalla, distinta configuración ----
+// Título desplegable de un informe. Por defecto cerrado; «abierta» para lo que hay que ver de un vistazo
+function seccionPlegable(titulo, contenido, abierta){
+  return `<details class="inf-sec"${abierta ? ' open' : ''}><summary>${titulo}</summary><div style="margin-top:6px;">${contenido}</div></details>`;
+}
 const INFORMES = {
   extra: {
     titulo: 'Pickings extra · informe',
@@ -12505,18 +12514,16 @@ function verInforme(tipo, contId){
         ${tarjetaInforme(lineasPorOf.toFixed(1), 'Líneas por OF', 'Lo que tiene de media cada picking', '#5A6B7B')}
         ${tarjetaInforme(ofPorDia.toFixed(1), 'OF por día', 'Media de los ' + dias.length + ' días con actividad', '#C77700')}
       </div>
-      ${sec('Líneas por día')}
-      ${barrasInforme(dias.map(x => ({ etiqueta: dd(x.fecha), valor: x.lineas, texto: x.lineas + ' líneas · ' + x.ofs + ' OF' })), '#1F4E79')}
-      ${personas.length ? sec('Por persona') + nota('Cada línea cuenta para quien la bipó.') +
-        barrasInforme(personas.map(x => ({ etiqueta: escapeHtml(x.nombre), valor: x.lineas, texto: x.lineas + ' líneas · ' + x.ofs + ' OF · ' + pct(x.lineas, tot.lineas) + '%' })), '#2E7D5B') : ''}
-      ${proyectos.length ? sec('Por proyecto') +
-        barrasInforme(proyectos.map(k => ({ etiqueta: escapeHtml(k), valor: porProyecto[k].lineas, texto: porProyecto[k].lineas + ' líneas · ' + porProyecto[k].ofs + ' OF' })), '#5A6B7B') : ''}
-      ${sec('Detalle por día')}
-      <table style="width:100%; font-size:14px;">
+      ${seccionPlegable('Líneas por día', barrasInforme(dias.map(x => ({ etiqueta: dd(x.fecha), valor: x.lineas, texto: x.lineas + ' líneas · ' + x.ofs + ' OF' })), '#1F4E79'), false)}
+      ${personas.length ? seccionPlegable('Por persona', nota('Cada línea cuenta para quien la bipó.') +
+        barrasInforme(personas.map(x => ({ etiqueta: escapeHtml(x.nombre), valor: x.lineas, texto: x.lineas + ' líneas · ' + x.ofs + ' OF · ' + pct(x.lineas, tot.lineas) + '%' })), '#2E7D5B'), false) : ''}
+      ${proyectos.length ? seccionPlegable('Por proyecto',
+        barrasInforme(proyectos.map(k => ({ etiqueta: escapeHtml(k), valor: porProyecto[k].lineas, texto: porProyecto[k].lineas + ' líneas · ' + porProyecto[k].ofs + ' OF' })), '#5A6B7B'), false) : ''}
+      ${seccionPlegable('Detalle por día', `<table style="width:100%; font-size:14px;">
         <tr><th style="text-align:left;">Día</th><th style="text-align:right;">OF</th><th style="text-align:right;">Líneas</th></tr>
         ${filasDias}
         <tr><td><b>Total</b></td><td style="text-align:right;"><b>${tot.ofs}</b></td><td style="text-align:right;"><b>${tot.lineas}</b></td></tr>
-      </table>`;
+      </table>`, false)}`;
   });
 }
 function enviarInformeMail(tipo, btn){
@@ -14741,7 +14748,8 @@ function verTiemposPicking(contId){
     if(!r || r.ok === false){ c.innerHTML = `<div class="obs-box">${escapeHtml((r && r.error) || 'No se pudo calcular')}</div>`; return; }
     const res = calcularTiemposPicking(r.filas || [], rango);
     const hora = ms => new Date(ms).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
-    const titulo = t => `<div class="inv-sec" style="margin-top:16px;">${t}</div>`;
+    let secAbierta = false;
+    const titulo = t => { const cierre = secAbierta ? '</div></details>' : ''; secAbierta = true; return `${cierre}<details class="inf-sec"><summary>${t}</summary><div style="margin-top:6px;">`; };
     const nota = t => `<div class="inv-nota">${t}</div>`;
     const minTxt = m => Math.round(m) + ' min';
     if(!res.picks.length && !res.enCurso.length){
@@ -14767,14 +14775,7 @@ function verTiemposPicking(contId){
         html += barrasInforme(motivosOrden.map(k => ({ etiqueta: escapeHtml(k), valor: res.motivos[k].min, texto: Math.round(res.motivos[k].min) + ' min · ' + res.motivos[k].veces + ' vez' + (res.motivos[k].veces === 1 ? '' : 'es') })), '#C77700');
       }
     }
-    if(res.enCurso.length){
-      html += titulo('En curso o pausados') + nota('No cuentan para la media hasta que se terminen.');
-      html += res.enCurso.map(p => `<div class="ticket" style="padding:10px 12px; margin-top:6px;">
-        <div class="ticket-top"><span class="ticket-of">OF ${escapeHtml(p.of)}</span><span class="ticket-date">desde ${hora(p.inicio)}</span></div>
-        <div class="ticket-proj">${escapeHtml(p.personas.join(', ') || '—')}</div>
-        <div class="ticket-proj" style="font-size:14px;">${Math.round(p.trabajo)} min trabajados · ${Math.round(p.total - p.trabajo)} min parados</div>
-      </div>`).join('');
-    }
+    if(secAbierta) html += '</div></details>';
     c.innerHTML = html;
   }).catch(() => { const c = document.getElementById(contId); if(c) c.textContent = 'No se pudo calcular.'; });
 }
@@ -14785,10 +14786,10 @@ function abrirInformeCompleto(){
     <label>Desde</label><input type="date" id="infDesde" value="${hoy.slice(0,8)}01">
     <label>Hasta</label><input type="date" id="infHasta" value="${hoy}">
     <button class="btn btn-primary" onclick="verInformeCompleto()">Ver informe completo</button>
-    <div class="hint" style="margin:14px 0 4px; font-weight:700; text-transform:uppercase; font-size:11px;">Pickings extra</div><div id="icExtra"></div>
-    <div class="hint" style="margin:14px 0 4px; font-weight:700; text-transform:uppercase; font-size:11px;">Pickings planificados</div><div id="icPlanificados"></div>
-    <div class="hint" style="margin:14px 0 4px; font-weight:700; text-transform:uppercase; font-size:11px;">Total por persona</div><div id="icPersonas"></div>
-    <div class="hint" style="margin:14px 0 4px; font-weight:700; text-transform:uppercase; font-size:11px;">Tiempos de picking</div><div id="icTiempos"></div>
+    <details class="inf-sec" open><summary>Pickings extra</summary><div id="icExtra"></div></details>
+    <details class="inf-sec" open><summary>Pickings planificados</summary><div id="icPlanificados"></div></details>
+    <details class="inf-sec" open><summary>Total por persona</summary><div id="icPersonas"></div></details>
+    <details class="inf-sec" open><summary>Tiempos de picking</summary><div id="icTiempos"></div></details>
     <button class="btn btn-outline" onclick="cerrarSheet()">Cerrar</button>`);
 }
 function verInformeCompleto(){
