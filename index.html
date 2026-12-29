@@ -535,7 +535,7 @@
 <body>
 
 <header>
-  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v29dic-1034</span></div>
+  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v29dic-1036</span></div>
   <div class="user" id="userChip" onclick="abrirCambioUsuario()">Identificarse</div>
 </header>
 <div id="bannerIceye" style="display:none; background:#B3261E; color:#fff; font-weight:700; text-align:center; padding:1px 6px; font-size:11px; line-height:1.2; letter-spacing:0.02em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"></div>
@@ -832,6 +832,10 @@
     <div id="rpSugerencias"></div>
 
     <button class="btn btn-outline" id="btnCopiarOF" onclick="copiarDeOFAnterior()" style="display:none; margin-top:10px;">Copiar de la OF</button>
+    <div id="copiarOFEscritaBox" style="display:none; gap:8px; margin-top:8px; align-items:center;">
+      <input type="text" id="copiarOFNumero" class="mono" spellcheck="false" autocomplete="off" placeholder="Copiar de la OF: escribe el número" style="flex:1; min-width:0; margin:0;" onkeydown="if(event.key==='Enter'){ copiarDeOFEscrita(); event.preventDefault(); }">
+      <button class="btn btn-outline" onclick="copiarDeOFEscrita()" style="margin:0;">Buscar</button>
+    </div>
 
     <label>Líneas escaneadas (<span id="rpNumLineas">0</span>)</label>
     <div id="rpListaLineas"></div>
@@ -19447,13 +19451,14 @@ function actualizarBotonCopiarOF(){
   const b = document.getElementById('btnCopiarOF');
   if(!b) return;
   const ultima = leerUltimaOFParaCopiar();
-  const editando = !!(sesionPicking && sesionPicking.idRealizado);
-  const mias = sesionPicking ? sesionPicking.componentes.filter(c => esMiaSesion(c)).length : 0;
-  b.style.display = (ultima && sesionPicking && (editando || !mias)) ? '' : 'none';
+  // Se puede copiar también cuando ya has bipado tu parte: solo añade lo que la OF todavía no tiene, y cada línea queda pendiente de confirmar
+  b.style.display = (ultima && sesionPicking) ? '' : 'none';
   if(ultima) b.textContent = 'Copiar de la OF ' + ultima.of;
+  const caja = document.getElementById('copiarOFEscritaBox');
+  if(caja) caja.style.display = sesionPicking ? 'flex' : 'none';
 }
-function copiarDeOFAnterior(){
-  const ultima = leerUltimaOFParaCopiar();
+function copiarDeOFAnterior(origen){
+  const ultima = (origen && origen.of) ? origen : leerUltimaOFParaCopiar();
   if(!sesionPicking || !ultima) return;
   const yo = usuarioActual || '';
   // Solo se añaden los componentes que la OF todavía no tiene; los que ya tiene no se tocan
@@ -19479,6 +19484,52 @@ function copiarDeOFAnterior(){
   if(incCopiadas) partes.push(incCopiadas + ' incidencia' + (incCopiadas === 1 ? '' : 's'));
   toast(partes.length ? partes.join('. ') + '.' : 'Esta OF ya tiene todos los componentes y las incidencias de la anterior');
   refrescarBipUI();
+}
+// Copiar de una OF escrita: terminada sin ubicar o guardada (parcial), siempre del mismo proyecto
+function copiarDeOFEscrita(){
+  if(!sesionPicking) return;
+  const campo = document.getElementById('copiarOFNumero');
+  const val = String((campo && campo.value) || '').trim();
+  if(!val){ toast('Escribe el número de la OF'); return; }
+  const clave = claveProyectoCopia(sesionPicking.proyecto);
+  const otroProyecto = { tipo: null };
+  let origen = null, tipo = '', parcialDe = '';
+  const terminada = (realizadosEsperaCache || []).find(x => String(x.of) === val);
+  if(terminada){
+    if(claveProyectoCopia(terminada.proyecto) === clave){
+      origen = {
+        of: String(terminada.of),
+        lineas: ((terminada.datos && terminada.datos.componentes) || []).filter(c => !c.pendiente).map(c => ({ codigo: c.codigo, cantidad: c.cantidad, lote: c.lote, obs: c.obs || '' })),
+        incidencias: ((terminada.datos && terminada.datos.incidencias) || []).map(i => ({ codigo: i.codigo, motivo: i.motivo }))
+      };
+      tipo = 'terminada, sin ubicar';
+    } else otroProyecto.tipo = 'terminada';
+  }
+  if(!origen && !otroProyecto.tipo){
+    const guardada = (pausados || []).find(d => String(d.of) === val && d.sesion);
+    if(guardada){
+      if(claveProyectoCopia(guardada.sesion.proyecto || guardada.proyecto) === clave){
+        const comps = guardada.fase === 'bip' ? (guardada.sesion.componentes || []) : ((guardada.pendiente && guardada.pendiente.componentes) || []);
+        const incs = guardada.fase === 'bip' ? (guardada.sesion.incidencias || []) : ((guardada.pendiente && guardada.pendiente.incidencias) || []);
+        origen = {
+          of: String(guardada.of),
+          lineas: comps.filter(c => !c.pendiente).map(c => ({ codigo: c.codigo, cantidad: c.cantidad, lote: c.lote, obs: c.obs || '' })),
+          incidencias: incs.map(i => ({ codigo: i.codigo, motivo: i.motivo }))
+        };
+        tipo = 'guardada (parcial)';
+        parcialDe = (autoresDeSesion(guardada.sesion, guardada.creadoPor || '') || []).join(' y ');
+      } else otroProyecto.tipo = 'guardada';
+    }
+  }
+  if(otroProyecto.tipo){ toast('La OF ' + val + ' es de otro proyecto: no se puede copiar'); return; }
+  if(!origen || !origen.lineas.length){ toast('No encuentro la OF ' + val + ' entre las terminadas sin ubicar ni las guardadas'); return; }
+  mostrarSheet(`
+    <h3>¿Copiar de la OF ${escapeHtml(origen.of)}?</h3>
+    <p style="font-size:14px; color:var(--ink-soft); margin:0 0 12px;">Es una OF ${tipo}, con ${origen.lineas.length} línea${origen.lineas.length === 1 ? '' : 's'}.${parcialDe ? ' Es una parcial: solo tiene lo guardado de <b>' + escapeHtml(parcialDe) + '</b>.' : ''} Solo se añaden las líneas que esta OF todavía no tiene, y cada una queda pendiente de confirmar.</p>
+    <button class="btn btn-primary" onclick="cerrarSheet(); copiarDeOFAnterior(window._origenCopiaEscrita)">Copiar</button>
+    <button class="btn btn-outline" onclick="cerrarSheet()">Cancelar</button>`);
+  window._origenCopiaEscrita = origen;
+  if(campo) campo.value = '';
 }
 function confirmarLineaCopiada(idx){
   const c = sesionPicking && sesionPicking.componentes[idx];
