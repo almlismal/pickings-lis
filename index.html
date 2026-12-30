@@ -540,7 +540,7 @@
 <body>
 
 <header>
-  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v29dic-1953</span></div>
+  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v29dic-1954</span></div>
   <div class="user" id="userChip" onclick="abrirCambioUsuario()">Identificarse</div>
 </header>
 <div id="bannerIceye" style="display:none; background:#B3261E; color:#fff; font-weight:700; text-align:center; padding:1px 6px; font-size:11px; line-height:1.2; letter-spacing:0.02em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"></div>
@@ -14692,8 +14692,11 @@ function calcularTiemposPicking(filas, rango){
     const m = medir(p.eventos, fin);
     // Espera hasta ubicar: primer "ubicar" de esa OF después de terminar, si llega en menos de 24 h
     const despues = (ubicadoEn[p.of] || []).filter(t => t >= fin && t - fin <= UN_DIA);
-    const espera = despues.length ? (Math.min(...despues) - fin) / 60000 : null;
-    return Object.assign({ of: p.of, dia: new Date(m.inicio).toLocaleDateString('sv-SE'), espera: espera }, m);
+    const ubicarT = despues.length ? Math.min(...despues) : null;
+    const espera = ubicarT != null ? (ubicarT - fin) / 60000 : null;
+    // Entrada a ubicar: desde el primer escaneo de la OF hasta que se ubica (incluye pausas y el tiempo entre terminar y ubicar)
+    const entrada = ubicarT != null ? (ubicarT - p.eventos[0].t) / 60000 : null;
+    return Object.assign({ of: p.of, dia: new Date(m.inicio).toLocaleDateString('sv-SE'), espera: espera, entrada: entrada }, m);
   }).filter(p => !rango || (p.dia >= rango.desde && p.dia <= rango.hasta));
   const enCurso = Object.values(abiertos).map(p => {
     const m = medir(p.eventos, null);
@@ -14722,10 +14725,13 @@ function calcularTiemposPicking(filas, rango){
       inicio: ini, fin: fin, duracion: (fin - ini) / 60000 };
   });
   const esperas = picks.filter(p => p.espera != null).map(p => p.espera);
+  const entradas = picks.filter(p => p.entrada != null).map(p => p.entrada);
   return { picks: picks, enCurso: enCurso, fueraRango: picks.length - normales.length,
     media: promedio(trabajos), mediana: mediana(trabajos), p90: percentil(trabajos, 0.9),
     mediaTotal: promedio(normales.map(p => p.total)), mediaPausa: promedio(normales.map(p => p.pausa)),
     esperaMedia: esperas.length ? promedio(esperas) : null, esperaMediana: esperas.length ? mediana(esperas) : null,
+    entradaMediana: entradas.length ? mediana(entradas) : null, entradaP90: entradas.length ? percentil(entradas, 0.9) : null,
+    entradaMedia: entradas.length ? promedio(entradas) : null, conEntrada: entradas.length,
     conEspera: esperas.length, sinUbicar: picks.length - esperas.length,
     bloques: bloques, motivos: motivosTot };
 }
@@ -14763,8 +14769,9 @@ function verTiemposPicking(contId){
         ${tarjetaInforme(minTxt(res.mediana), 'Trabajo típico', 'Mediana: la mitad de los pickings se hace en menos tiempo', '#2E7D5B')}
         ${tarjetaInforme(minTxt(res.mediaTotal), 'Escaneo a terminar', 'Media desde el primer escaneo hasta terminar, con pausas', '#1F4E79')}
         ${tarjetaInforme(res.esperaMedia == null ? '—' : minTxt(res.esperaMedia), 'Terminar a ubicar', res.conEspera ? 'Media de espera en ' + res.conEspera + ' OF' : 'Sin datos todavía: se mide desde esta versión', '#C77700')}
+        ${tarjetaInforme(res.entradaMediana == null ? '—' : minTxt(res.entradaMediana), 'Entrada a ubicar', res.conEntrada ? 'Mediana desde el primer escaneo hasta ubicar, en ' + res.conEntrada + ' OF' : 'Sin datos todavía: se mide desde esta versión', '#2E7D5B')}
       </div>
-      ${nota('Trabajo medio: ' + minTxt(res.media) + ' · El 90% de los pickings se hace en ' + minTxt(res.p90) + ' o menos · Pausa media: ' + minTxt(res.mediaPausa) + (res.fueraRango ? ' · ' + res.fueraRango + ' picking' + (res.fueraRango === 1 ? '' : 's') + ' fuera de rango (más de 60 min de trabajo, no entran en las medias)' : '') + (res.sinUbicar ? ' · ' + res.sinUbicar + ' OF sin ubicar en menos de 24 h' : '') + '. Trabajo = tiempo con alguien trabajando el picking. Pausa = tiempo en que nadie lo trabaja.')}`;
+      ${nota((res.entradaP90 != null ? 'Entrada a ubicar: media ' + minTxt(res.entradaMedia) + ' · el 90% se ubica en ' + minTxt(res.entradaP90) + ' o menos. ' : '') + 'Trabajo medio: ' + minTxt(res.media) + ' · El 90% de los pickings se hace en ' + minTxt(res.p90) + ' o menos · Pausa media: ' + minTxt(res.mediaPausa) + (res.fueraRango ? ' · ' + res.fueraRango + ' picking' + (res.fueraRango === 1 ? '' : 's') + ' fuera de rango (más de 60 min de trabajo, no entran en las medias)' : '') + (res.sinUbicar ? ' · ' + res.sinUbicar + ' OF sin ubicar en menos de 24 h' : '') + '. Trabajo = tiempo con alguien trabajando el picking. Pausa = tiempo en que nadie lo trabaja.')}`;
       if(res.bloques.length){
         html += titulo('Trabajo por día') + nota('Cada barra es el tiempo medio que se trabaja un picking ese día.');
         html += barrasInforme(res.bloques.map(b => ({ etiqueta: escapeHtml(b.dia.slice(8) + '/' + b.dia.slice(5, 7)), valor: b.trabajoMedio, texto: Math.round(b.trabajoMedio) + ' min' })), '#1F4E79');
