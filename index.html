@@ -540,7 +540,7 @@
 <body>
 
 <header>
-  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v29dic-1954</span></div>
+  <div class="brand"><b>Picking LIS-DHV</b><span>Registro y entrega · v29dic-1956</span></div>
   <div class="user" id="userChip" onclick="abrirCambioUsuario()">Identificarse</div>
 </header>
 <div id="bannerIceye" style="display:none; background:#B3261E; color:#fff; font-weight:700; text-align:center; padding:1px 6px; font-size:11px; line-height:1.2; letter-spacing:0.02em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"></div>
@@ -14728,7 +14728,7 @@ function calcularTiemposPicking(filas, rango){
   const entradas = picks.filter(p => p.entrada != null).map(p => p.entrada);
   return { picks: picks, enCurso: enCurso, fueraRango: picks.length - normales.length,
     media: promedio(trabajos), mediana: mediana(trabajos), p90: percentil(trabajos, 0.9),
-    mediaTotal: promedio(normales.map(p => p.total)), mediaPausa: promedio(normales.map(p => p.pausa)),
+    mediaTotal: promedio(picks.map(p => p.total)), mediaPausa: promedio(normales.map(p => p.pausa)),
     esperaMedia: esperas.length ? promedio(esperas) : null, esperaMediana: esperas.length ? mediana(esperas) : null,
     entradaMediana: entradas.length ? mediana(entradas) : null, entradaP90: entradas.length ? percentil(entradas, 0.9) : null,
     entradaMedia: entradas.length ? promedio(entradas) : null, conEntrada: entradas.length,
@@ -14745,6 +14745,40 @@ function abrirTiemposPicking(){
     <div id="infResultado"></div>
     <button class="btn btn-outline" onclick="cerrarSheet()">Cerrar</button>`);
 }
+// Desglose del escaneo a terminar: promedio de todas las OF terminadas del periodo
+function verDesgloseEscaneo(){
+  const res = window._ultimoResTiempos;
+  if(!res || !res.picks.length){ toast('No hay pickings en el periodo'); return; }
+  const P = res.picks, n = P.length;
+  const media = k => P.reduce((t, p) => t + (p[k] || 0), 0) / n;
+  const motivos = {};
+  P.forEach(p => Object.keys(p.motivos).forEach(k => { motivos[k] = (motivos[k] || 0) + p.motivos[k].min; }));
+  const mediaPausa = media('pausa');
+  const sumaMotivos = Object.keys(motivos).reduce((t, k) => t + motivos[k], 0) / n;
+  const sinMotivo = Math.max(0, mediaPausa - sumaMotivos);
+  const huecosMedia = P.reduce((t, p) => t + (p.huecos || 0), 0) / n;
+  const dosPersonas = P.filter(p => p.dosPersonas).length;
+  const conEspera = P.filter(p => p.espera != null);
+  const esperaMedia = conEspera.length ? conEspera.reduce((t, p) => t + p.espera, 0) / conEspera.length : null;
+  const min = x => Math.round(x) + ' min';
+  const fila = (txt, val, nota, sub) => `<tr style="${sub ? 'color:#5B6573; font-size:13px;' : ''}"><td style="padding:4px 0; ${sub ? 'padding-left:14px;' : ''}">${txt}${nota ? `<div class="hint" style="margin:0;">${nota}</div>` : ''}</td><td style="text-align:right; padding:4px 0;"><b>${val}</b></td></tr>`;
+  const filasMotivos = Object.keys(motivos).sort((a, b) => motivos[b] - motivos[a])
+    .map(k => fila('· ' + escapeHtml(k), min(motivos[k] / n), '', true)).join('');
+  mostrarSheet(`
+    <h3>Escaneo a terminar · desglose</h3>
+    <p class="hint" style="margin:0 0 10px;">Promedio de las ${n} OF terminadas en el periodo. Trabajo + pausa = escaneo a terminar.</p>
+    <table style="width:100%; font-size:14px;">
+      ${fila('Escaneo a terminar', min(media('total')), 'Desde el primer escaneo hasta terminar')}
+      ${fila('Trabajo', min(media('trabajo')), 'Tiempo con alguien trabajando el picking')}
+      ${fila('Pausa', min(mediaPausa), 'Tiempo sin nadie trabajando')}
+      ${filasMotivos}
+      ${fila('· Parado sin pausa marcada', min(sinMotivo), 'Huecos sin pausar que cuentan como parados', true)}
+      ${fila('Huecos sin pausar por OF', huecosMedia.toFixed(1), 'Veces que pasaron más de ' + HUECO_MIN + ' min entre escaneos sin pausar')}
+      ${fila('OF con dos personas trabajando', dosPersonas + ' de ' + n, '')}
+      ${fila('Terminar a ubicar', esperaMedia == null ? '—' : min(esperaMedia), 'Solo las ' + conEspera.length + ' OF ubicadas en 24 h. No suma al escaneo a terminar')}
+    </table>
+    <button class="btn btn-outline" onclick="cerrarSheet()" style="margin-top:12px;">Cerrar</button>`);
+}
 function verTiemposPicking(contId){
   const rango = rangoInformeExtras(); if(!rango) return;
   const cont = document.getElementById(contId); if(!cont) return;
@@ -14753,6 +14787,7 @@ function verTiemposPicking(contId){
     const c = document.getElementById(contId); if(!c) return;
     if(!r || r.ok === false){ c.innerHTML = `<div class="obs-box">${escapeHtml((r && r.error) || 'No se pudo calcular')}</div>`; return; }
     const res = calcularTiemposPicking(r.filas || [], rango);
+    window._ultimoResTiempos = res;
     const hora = ms => new Date(ms).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
     let secAbierta = false;
     const titulo = t => { const cierre = secAbierta ? '</div></details>' : ''; secAbierta = true; return `${cierre}<details class="inf-sec"><summary>${t}</summary><div style="margin-top:6px;">`; };
@@ -14766,12 +14801,11 @@ function verTiemposPicking(contId){
     if(res.picks.length){
       html += `<div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px;">
         ${tarjetaInforme(res.picks.length, 'Pickings terminados', 'Todos los que se han acabado en el periodo', '#1F4E79')}
-        ${tarjetaInforme(minTxt(res.mediana), 'Trabajo típico', 'Mediana: la mitad de los pickings se hace en menos tiempo', '#2E7D5B')}
-        ${tarjetaInforme(minTxt(res.mediaTotal), 'Escaneo a terminar', 'Media desde el primer escaneo hasta terminar, con pausas', '#1F4E79')}
+        <div onclick="verDesgloseEscaneo()" style="flex:1 1 45%; cursor:pointer; display:flex;">${tarjetaInforme(minTxt(res.mediaTotal), 'Escaneo a terminar ›', 'Media de todas las OF terminadas. Toca para ver el desglose', '#1F4E79')}</div>
         ${tarjetaInforme(res.esperaMedia == null ? '—' : minTxt(res.esperaMedia), 'Terminar a ubicar', res.conEspera ? 'Media de espera en ' + res.conEspera + ' OF' : 'Sin datos todavía: se mide desde esta versión', '#C77700')}
         ${tarjetaInforme(res.entradaMediana == null ? '—' : minTxt(res.entradaMediana), 'Entrada a ubicar', res.conEntrada ? 'Mediana desde el primer escaneo hasta ubicar, en ' + res.conEntrada + ' OF' : 'Sin datos todavía: se mide desde esta versión', '#2E7D5B')}
       </div>
-      ${nota((res.entradaP90 != null ? 'Entrada a ubicar: media ' + minTxt(res.entradaMedia) + ' · el 90% se ubica en ' + minTxt(res.entradaP90) + ' o menos. ' : '') + 'Trabajo medio: ' + minTxt(res.media) + ' · El 90% de los pickings se hace en ' + minTxt(res.p90) + ' o menos · Pausa media: ' + minTxt(res.mediaPausa) + (res.fueraRango ? ' · ' + res.fueraRango + ' picking' + (res.fueraRango === 1 ? '' : 's') + ' fuera de rango (más de 60 min de trabajo, no entran en las medias)' : '') + (res.sinUbicar ? ' · ' + res.sinUbicar + ' OF sin ubicar en menos de 24 h' : '') + '. Trabajo = tiempo con alguien trabajando el picking. Pausa = tiempo en que nadie lo trabaja.')}`;
+      ${nota((res.entradaP90 != null ? 'Entrada a ubicar: media ' + minTxt(res.entradaMedia) + ' · el 90% se ubica en ' + minTxt(res.entradaP90) + ' o menos. ' : '') + 'Pausa media: ' + minTxt(res.mediaPausa) + (res.fueraRango ? ' · ' + res.fueraRango + ' picking' + (res.fueraRango === 1 ? '' : 's') + ' fuera de rango (más de 60 min de trabajo, no entran en las medias)' : '') + (res.sinUbicar ? ' · ' + res.sinUbicar + ' OF sin ubicar en menos de 24 h' : '') + '. Trabajo = tiempo con alguien trabajando el picking. Pausa = tiempo en que nadie lo trabaja.')}`;
       if(res.bloques.length){
         html += titulo('Trabajo por día') + nota('Cada barra es el tiempo medio que se trabaja un picking ese día.');
         html += barrasInforme(res.bloques.map(b => ({ etiqueta: escapeHtml(b.dia.slice(8) + '/' + b.dia.slice(5, 7)), valor: b.trabajoMedio, texto: Math.round(b.trabajoMedio) + ' min' })), '#1F4E79');
